@@ -75,3 +75,13 @@ Service editing is integrated into the overview. Add, edit and remove use
 LuCI modal dialogs and the existing revision-checked RPC service list.
 The separate editor menu and view are removed. Service blocking remains
 immediate; editor changes are applied only on explicit save or removal.
+
+## Release 4
+
+The LuCI overview opens on Services, with General settings and DNS status
+on the second tab. The selected tab survives RPC refreshes. Bulk actions
+and DNS diagnostics use the normal LuCI page action footer. When the master
+switch is off, restriction controls are disabled in the UI, but service
+editing remains available and configured selections are preserved. The
+service editor uses standard LuCI field layout and retains multiline domain
+editing. Backend, CLI, RPC and ACL behavior are unchanged.
