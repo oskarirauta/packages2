@@ -551,7 +551,8 @@ export function apply(mutate) {
         let action = 'none';
 
         // Recreating a missing servers file requires a new ujail bind mount.
-        if (files.restricted_changed || !fs.stat(SERVERS_FILE) || pending == 'restart')
+        if (files.restricted_changed || !fs.stat(SERVERS_FILE) || pending == 'restart' ||
+            dnsmasq_running(instance) === false)
             action = 'restart';
         else if (files.servers_changed || pending == 'reload')
             action = 'reload';

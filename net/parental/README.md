@@ -45,3 +45,33 @@ ubus call service list '{"name":"parental","verbose":true}'
 If removing the packages, remove the parental serversfile setting and the
 generated parental.conf from the active dnsmasq conf-dir before restarting
 dnsmasq. Keep other dnsmasq files and user settings in place.
+
+## Review notes (0.1.0 release 2)
+
+The overview distinguishes configured selections from observed rule-file and
+service status. It does not claim DNS enforcement is independently verified.
+The YouTube verification link opens in a separate tab. The editor continues
+to use revision-checked RPC updates; new services remain unblocked by default.
+
+A manual reapply also restarts a confirmed stopped dnsmasq instance, even
+when rule files are unchanged. An unknown procd state is not treated as a
+confirmed stopped service.
+
+The package deliberately does not claim ownership of arbitrary DHCP settings.
+Installation alone does not configure DNS integration. Before removal, first
+disable parental, remove only its own serversfile setting and generated
+parental.conf, commit dhcp and restart dnsmasq. Then remove the packages.
+The LuCI pages use English source strings wrapped in the translation helper;
+no translation catalogs are supplied.
+
+DNS-based restrictions do not terminate existing connections or prevent
+clients from using another DNS resolver. Only one dnsmasq instance is supported.
+For a nonstandard DNS listener, configure main.dns_probe_address and optionally
+main.dns_probe_name in /etc/config/parental.
+
+## Release 3
+
+Service editing is integrated into the overview. Add, edit and remove use
+LuCI modal dialogs and the existing revision-checked RPC service list.
+The separate editor menu and view are removed. Service blocking remains
+immediate; editor changes are applied only on explicit save or removal.

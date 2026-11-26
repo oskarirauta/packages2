@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=parental
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -52,7 +52,6 @@ define Package/luci-app-parental/install
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/parental
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) ./luci/www/luci-static/resources/view/parental/overview.js $(1)/www/luci-static/resources/view/parental/
-	$(INSTALL_DATA) ./luci/www/luci-static/resources/view/parental/editor.js $(1)/www/luci-static/resources/view/parental/
 	$(INSTALL_DATA) ./luci/usr/share/luci/menu.d/luci-app-parental.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_DATA) ./luci/usr/share/rpcd/acl.d/luci-app-parental.json $(1)/usr/share/rpcd/acl.d/
 endef
