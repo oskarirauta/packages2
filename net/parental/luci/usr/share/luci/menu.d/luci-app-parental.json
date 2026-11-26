@@ -1,0 +1,28 @@
+{
+    "admin/services/parental": {
+        "title": "Parental Controls",
+        "order": 60,
+        "action": {
+            "type": "view",
+            "path": "parental/overview"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-parental"
+            ]
+        }
+    },
+    "admin/services/parental-editor": {
+        "title": "Parental Service Editor",
+        "order": 61,
+        "action": {
+            "type": "view",
+            "path": "parental/editor"
+        },
+        "depends": {
+            "acl": [
+                "luci-app-parental"
+            ]
+        }
+    }
+}

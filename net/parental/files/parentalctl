@@ -1,0 +1,65 @@
+#!/usr/bin/ucode
+'use strict';
+
+import * as ubus from 'ubus';
+
+const USAGE = 'Usage: parentalctl status|enable|disable|block_all|allow_all|reload\n' +
+    '       parentalctl block|unblock SERVICE\n' +
+    '       parentalctl restricted off|moderate|strict\n';
+
+function fail(message, status) {
+    warn(message + '\n');
+    exit(status);
+}
+
+let method = ARGV[0] ?? 'help';
+let params = {};
+
+if (method == 'help' || method == '--help' || method == '-h') {
+    print(USAGE);
+    exit(0);
+}
+
+switch (method) {
+case 'status':
+case 'enable':
+case 'disable':
+case 'block_all':
+case 'allow_all':
+case 'reload':
+    if (length(ARGV) != 1)
+        fail(USAGE, 2);
+    break;
+case 'block':
+case 'unblock':
+    if (length(ARGV) != 2 || !length(ARGV[1]))
+        fail(USAGE, 2);
+    params.service = ARGV[1];
+    break;
+case 'restricted':
+    if (length(ARGV) != 2 ||
+        index(['off', 'moderate', 'strict'], ARGV[1]) < 0)
+        fail(USAGE, 2);
+    params.mode = ARGV[1];
+    break;
+default:
+    fail(USAGE, 2);
+}
+
+let conn = ubus.connect();
+
+if (!conn)
+    fail(ubus.error() ?? 'Unable to connect to ubus', 1);
+
+let result = conn.call('parental', method, params);
+let error = ubus.error();
+
+conn.disconnect();
+
+if (error || type(result) != 'object')
+    fail(error ?? 'Invalid response from parental service', 1);
+
+if (result.success !== true)
+    fail(result.error ?? 'Parental operation failed', 1);
+
+printf('%.2J\n', result);

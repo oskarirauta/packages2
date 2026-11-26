@@ -1,0 +1,28 @@
+{
+    "luci-app-parental": {
+        "description": "Read and manage parental DNS controls",
+        "read": {
+            "ubus": {
+                "parental": [
+                    "status",
+                    "list_services"
+                ]
+            }
+        },
+        "write": {
+            "ubus": {
+                "parental": [
+                    "enable",
+                    "disable",
+                    "block",
+                    "unblock",
+                    "block_all",
+                    "allow_all",
+                    "restricted",
+                    "reload",
+                    "save_services"
+                ]
+            }
+        }
+    }
+}
