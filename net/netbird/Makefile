@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netbird
-PKG_VERSION:=0.73.2
+PKG_VERSION:=0.83.2
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/netbirdio/netbird/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=ba8d1615a6676e6d17f5d4a3c8027cd2e7437c862da3f963d3b337c09efff423
+PKG_HASH:=e6d4d36da04017919f98b3724e51e1fe9982d803495ada1cdbc718eb0394cc48
 
 PKG_MAINTAINER:=Wesley Gimenes <wehagy@proton.me>
 PKG_LICENSE:=BSD-3-Clause
@@ -46,6 +46,7 @@ define Package/luci-proto-netbird
   SUBMENU:=6. Protocols
   TITLE:=Support for netbird
   DEPENDS:=+netbird
+  PKGARCH:=all
 endef
 
 define Package/luci-proto-netbird/description
