@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "fonts": [
+    {"slot": 0, "path": "regular.ttf", "size": 24},
+    {"slot": 1, "path": "bold.ttf", "size": 24}
+  ],
+  "background": "#000",
+  "elements": [
+    {"overlay": {"id": 0, "path": "splash.png", "x": -1, "y": "30%"}},
+    {"text": {"id": 1, "font": 0, "x": -1, "y": "75%", "size": 24, "color": "#7e7e84", "shadow": true, "text": "Preparing.."}},
+    {"progress": {
+      "id": 0, "align": "center",
+      "x": -1, "y": "77%",
+      "w": "43%", "h": 1,
+      "value": 0,
+      "radius": 0,
+      "smooth": true,
+      "bg_color": "#000",
+      "bar_color": "#1894d3",
+      "border_color": "transparent",
+      "show_percent": false,
+      "text_color": "#e6e9ef"
+    }},
+    {"text": {"id": 0, "font": 0, "x": -1, "y": "85%", "size": 30, "color": "#fff", "shadow": true, "text": "Booting"}}
+  ]
+}

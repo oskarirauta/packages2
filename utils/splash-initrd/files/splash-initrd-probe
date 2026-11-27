@@ -1,0 +1,198 @@
+#!/bin/sh
+#
+# probe.sh — report what THIS machine needs in the splash initrd.
+#
+# Prints the Intel microcode file and the i915 DMC firmware blob this host
+# requires, and ends with ready-to-paste UCODE_FILES / FW_FILES lines for
+# build.sh. Run it on every target machine; the union of the outputs is what
+# the initrd has to carry.
+#
+# Needs nothing but /proc, /sys and a POSIX shell — no lspci, no root.
+#
+# HOW THE FIRMWARE NAME IS DETERMINED: i915 hardcodes one DMC filename per
+# platform, and the mapping is not derivable from the PCI ID without a copy of
+# the driver's table. So the kernel is asked first: a running i915 logs the
+# exact path it requested, whether the load succeeded or failed. The built-in
+# table below is only a fallback for machines that have not booted i915 yet.
+#
+# Microcode is different: its filename IS the CPU signature in hex
+# (family-model-stepping), straight out of /proc/cpuinfo, so no table is needed.
+# Beware that marketing names are not signatures — "Comet Lake-U" covers both
+# 0x806EC (i5-10210U) and 0xA0660 (Celeron 5205U), which need separate blobs.
+#
+# GuC/HuC are reported the same way, and asking the kernel matters even more
+# there: i915 rewrites the platform id for the GuC table but not for the DMC
+# one, so Alder Lake-N takes adlp_dmc.bin but tgl_guc_70.bin. Deriving the name
+# from the platform is how that was got wrong once already.
+
+set -u
+
+UCODE=
+FWLIST=
+
+# ---- CPU ----------------------------------------------------------------
+echo "CPU"
+
+eval "$(awk -F'[ \t]*: *' '
+	$1 == "vendor_id"  { v = $2 }
+	$1 == "model name" { n = $2 }
+	$1 == "cpu family" { f = $2 }
+	$1 == "model"      { m = $2 }
+	$1 == "stepping"   { s = $2 }
+	$1 == "microcode"  { u = $2 }
+	END {
+		printf "CPU_VENDOR=\"%s\"\n", v
+		printf "CPU_NAME=\"%s\"\n", n
+		printf "CPU_FAM=%d\nCPU_MOD=%d\nCPU_STEP=%d\n", f, m, s
+		printf "CPU_UCODE=\"%s\"\n", u
+	}' /proc/cpuinfo)"
+
+printf '  %s\n' "$CPU_NAME"
+
+if [ "$CPU_VENDOR" = GenuineIntel ]; then
+	UCODE=$(printf '%02x-%02x-%02x' "$CPU_FAM" "$CPU_MOD" "$CPU_STEP")
+	# The signature the microcode blob is matched on, for cross-checking
+	# against `iucode_tool -l`. Valid for family 6, i.e. every modern Intel.
+	SIG=$(printf '0x%08X' \
+		$(( ((CPU_MOD >> 4) << 16) | (CPU_FAM << 8) | ((CPU_MOD & 15) << 4) | CPU_STEP )))
+	printf '  family %d  model 0x%x  stepping 0x%x   signature %s\n' \
+		"$CPU_FAM" "$CPU_MOD" "$CPU_STEP" "$SIG"
+	printf '  microcode running: %s\n' "${CPU_UCODE:-unknown}"
+	printf '  intel-ucode file:  %s\n' "$UCODE"
+else
+	printf '  vendor %s — no Intel microcode needed\n' "$CPU_VENDOR"
+fi
+
+# ---- what i915 actually asked the firmware loader for --------------------
+# Matches both the success and the failure wording:
+#   [drm] Finished loading DMC firmware i915/kbl_dmc_ver1_04.bin (v1.4)
+#   Direct firmware load for i915/kbl_dmc_ver1_04.bin failed with error -2
+dmc_from_dmesg() {
+	dmesg 2>/dev/null | sed -n \
+		-e 's|.*DMC firmware i915/\([A-Za-z0-9_.]*\.bin\).*|\1|p' \
+		-e 's|.*firmware load for i915/\([A-Za-z0-9_.]*\.bin\).*|\1|p' \
+		| head -1
+}
+
+# Fallback only. Covers the device IDs characterised so far; anything else is
+# reported honestly as unknown rather than guessed at.
+dmc_from_table() {
+	case "$1" in
+		0x5916|0x5917|0x591b|0x5921|0x5926|0x5927) echo kbl_dmc_ver1_04.bin ;;  # Kaby Lake
+		0x3e9b|0x3ea0|0x3e92|0x3e91|0x9bc4|0x9bca) echo kbl_dmc_ver1_04.bin ;;  # Coffee/Whiskey Lake
+		0x9b41|0x9baa|0x9bac|0x9ba4)               echo kbl_dmc_ver1_04.bin ;;  # Comet Lake
+		0x1902|0x1906|0x191b|0x1912|0x1921)        echo skl_dmc_ver1_27.bin ;;  # Skylake
+		0x3184|0x3185)                             echo glk_dmc_ver1_04.bin ;;  # Gemini Lake
+		0x8a56|0x8a5a|0x8a52|0x8a51)               echo icl_dmc_ver1_09.bin ;;  # Ice Lake
+		0x9a49|0x9a40|0x9a59|0x9a60|0x9a68|0x9a70) echo tgl_dmc_ver2_12.bin ;;  # Tiger Lake
+		0x4c8a|0x4c8b|0x4c90|0x4c9a)               echo rkl_dmc_ver2_03.bin ;;  # Rocket Lake
+		0x4680|0x4682|0x4688|0x468a|0x4690|0x4692) echo adls_dmc_ver2_01.bin ;; # Alder Lake-S
+		0x46a0|0x46a3|0x46a6|0x46a8|0x46aa)        echo adlp_dmc.bin ;;         # Alder Lake-P
+		0x46d0|0x46d1|0x46d3|0x46d4)               echo adlp_dmc.bin ;;         # Alder Lake-N
+		0x7d55|0x7dd5|0x7d45|0x7d60)               echo mtl_dmc.bin ;;          # Meteor Lake
+		*) echo "" ;;
+	esac
+}
+
+# GuC and HuC, when i915 uses them at all. Success and failure wordings both
+# carry "GuC firmware i915/<name>" / "HuC firmware i915/<name>":
+#   [drm] GT0: GuC firmware i915/tgl_guc_70.bin version 70.49.4
+#   [drm] *ERROR* GT0: GuC firmware i915/tgl_guc_70.bin: fetch failed -ENOENT
+uc_from_dmesg() {
+	dmesg 2>/dev/null | sed -n \
+		-e "s|.*$1 firmware i915/\\([A-Za-z0-9_.]*\\.bin\\).*|\\1|p" \
+		| head -1
+}
+
+# Fallback table. uc_expand_default_options() (gt/uc/intel_uc.c) leaves GuC off
+# below Gen12 and on Tiger Lake / Rocket Lake, so those platforms need nothing.
+# Alder Lake-S loads HuC only, but authenticating HuC still requires the GuC
+# firmware, so both blobs are listed for it too.
+uc_from_table() {
+	case "$1" in
+		0x46a0|0x46a3|0x46a6|0x46a8|0x46aa) echo "adlp_guc_70.bin tgl_huc.bin" ;; # Alder Lake-P
+		0x46d0|0x46d1|0x46d3|0x46d4)        echo "tgl_guc_70.bin tgl_huc.bin" ;;  # Alder Lake-N -> ADL-S table
+		0x4680|0x4682|0x4688|0x468a|0x4690|0x4692) echo "tgl_guc_70.bin tgl_huc.bin" ;; # Alder Lake-S
+		0x7d55|0x7dd5|0x7d45|0x7d60)        echo "mtl_guc_70.bin mtl_huc_gsc.bin" ;; # Meteor Lake
+		*) echo "" ;;
+	esac
+}
+
+# ---- display controllers -------------------------------------------------
+echo
+echo "GPU"
+
+DMESG_DMC=$(dmc_from_dmesg)
+DMESG_GUC=$(uc_from_dmesg GuC)
+DMESG_HUC=$(uc_from_dmesg HuC)
+FOUND=0
+
+for d in /sys/bus/pci/devices/*; do
+	[ -r "$d/class" ] || continue
+	case "$(cat "$d/class")" in
+		0x03*) ;;          # display controller
+		*) continue ;;
+	esac
+	FOUND=1
+
+	slot=${d##*/}
+	slot=${slot#0000:}
+	ven=$(cat "$d/vendor")
+	dev=$(cat "$d/device")
+
+	drv=-
+	[ -e "$d/driver" ] && drv=$(basename "$(readlink -f "$d/driver")")
+
+	if [ "$ven" != 0x8086 ]; then
+		printf '  %-8s %s:%s  %-8s  not Intel — no i915 firmware needed\n' \
+			"$slot" "${ven#0x}" "${dev#0x}" "$drv"
+		continue
+	fi
+
+	if [ -n "$DMESG_DMC" ]; then
+		fw=$DMESG_DMC
+		src="reported by the running kernel"
+	else
+		fw=$(dmc_from_table "$dev")
+		src="from the built-in table"
+	fi
+
+	if [ -n "$fw" ]; then
+		printf '  %-8s %s:%s  %-8s  i915/%s   (%s)\n' \
+			"$slot" "${ven#0x}" "${dev#0x}" "$drv" "$fw" "$src"
+		case " $FWLIST " in
+			*" $fw "*) ;;
+			*) FWLIST="${FWLIST:+$FWLIST }$fw" ;;
+		esac
+	else
+		printf '  %-8s %s:%s  %-8s  UNKNOWN\n' \
+			"$slot" "${ven#0x}" "${dev#0x}" "$drv"
+		echo "           Boot this machine with i915 loaded and re-run — the"
+		echo "           kernel then names the exact blob in dmesg."
+	fi
+
+	if [ -n "$DMESG_GUC$DMESG_HUC" ]; then
+		uc="$DMESG_GUC $DMESG_HUC"
+		ucsrc="reported by the running kernel"
+	else
+		uc=$(uc_from_table "$dev")
+		ucsrc="from the built-in table"
+	fi
+
+	for f in $uc; do
+		printf '  %-8s %s   %s   (GuC/HuC, %s)\n' '' '        ' "i915/$f" "$ucsrc"
+		case " $FWLIST " in
+			*" $f "*) ;;
+			*) FWLIST="${FWLIST:+$FWLIST }$f" ;;
+		esac
+	done
+	[ -n "$uc" ] || printf '  %-8s %s   no GuC/HuC needed on this platform\n' '' '        '
+done
+
+[ "$FOUND" = 1 ] || echo "  no display controller found"
+
+# ---- ready to paste ------------------------------------------------------
+echo
+echo "For build.sh — merge these with the values from the other machines:"
+printf '  UCODE_FILES="%s"\n' "$UCODE"
+printf '  FW_FILES="%s"\n' "$FWLIST"

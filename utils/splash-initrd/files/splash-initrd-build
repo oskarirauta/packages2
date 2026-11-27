@@ -1,0 +1,211 @@
+#!/bin/sh
+#
+# splash-initrd-build — assemble the bootsplash initramfs on the running system.
+#
+# Everything the initrd contains is taken from THIS system: busybox, blkid, the
+# musl loader, splash-drm and its fonts and image. That is the whole point of
+# generating it here rather than at build time — there is no second copy of any
+# binary that could drift out of step with the rootfs.
+#
+# The only exception is firmware. The CPU microcode and the i915 DMC blobs come
+# from /usr/share/splash/initrd/firmware/, put there by the package at build
+# time, so the router does not have to carry the full 16 MB microcode set or the
+# 28 MB i915 firmware set just to produce a 2 MB initrd.
+#
+# Note the two similar-looking paths, which are NOT a typo:
+#   /usr/share/splash/initrd/...  is this package's data on the HOST system
+#   /usr/share/splash/...         is where splash-drm looks INSIDE the initrd
+# So splash.json is read from the former and written to the latter.
+#
+# Output layout, which the kernel requires in this order:
+#   [uncompressed cpio: kernel/x86/microcode/GenuineIntel.bin] + [gzip cpio: rootfs]
+# The early cpio is written by iucode_tool, which handles the container layout
+# and the 16-byte alignment of the microcode data.
+#
+# Usage:
+#   splash-initrd-build [-o output] [-c config]
+#
+# Config (/etc/splash-initrd.conf) sets UCODE_FILES and FW_FILES; run
+# splash-initrd-probe on each machine to find out what belongs there.
+
+set -eu
+
+CONF=/etc/splash-initrd.conf
+OUT=
+FWDIR=/usr/share/splash/initrd/firmware
+SHARE=/usr/share/splash/initrd
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-o) OUT=$2; shift 2 ;;
+		-c) CONF=$2; shift 2 ;;
+		-h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		*) echo "$0: unknown argument: $1" >&2; exit 1 ;;
+	esac
+done
+
+UCODE_FILES=
+FW_FILES=
+OUTPUT=/boot/initrd.img
+ROOT_WAIT_TRIES=30
+ROOT_WAIT_SECS=1
+
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+[ -n "$OUT" ] || OUT=$OUTPUT
+
+[ "$(id -u)" = 0 ] || { echo "$0: must run as root (mknod)" >&2; exit 1; }
+
+die() { echo "splash-initrd-build: $*" >&2; exit 1; }
+
+need() {
+	command -v "$1" >/dev/null 2>&1 || die "missing $1 — install the package providing it"
+}
+
+need cpio
+need gzip
+need iucode_tool
+
+BUSYBOX=$(command -v busybox) || die "busybox not found"
+BLKID=$(command -v blkid)     || die "blkid not found (util-linux blkid, not the busybox applet)"
+SPLASH_DRM=/usr/bin/splash-drm
+SPLASH_CTL=/usr/bin/splash-ctl
+
+for f in "$SPLASH_DRM" "$SPLASH_CTL" "$SHARE/init" "$SHARE/splash.json"; do
+	[ -x "$f" ] || [ -r "$f" ] || die "missing $f"
+done
+
+STAGE=$(mktemp -d /tmp/splash-initrd.XXXXXX)
+trap 'rm -rf "$STAGE"' EXIT
+ROOT=$STAGE/rootfs
+
+mkdir -p "$ROOT"/bin "$ROOT"/lib "$ROOT"/usr/bin "$ROOT"/usr/sbin \
+         "$ROOT"/usr/share/splash/fonts "$ROOT"/usr/share/splash/images \
+         "$ROOT"/lib/firmware/i915 \
+         "$ROOT"/dev "$ROOT"/proc "$ROOT"/sys "$ROOT"/mnt "$ROOT"/root
+
+# ---- programs ------------------------------------------------------------
+# Applets the init needs plus a usable rescue shell. The kernel is monolithic,
+# so no module tools are required.
+APPLETS="sh mount umount sleep cat switch_root pivot_root mountpoint sync \
+         ls echo printf mkdir mknod mktemp touch env find grep sed cut head \
+         readlink realpath blockdev clear reset stty tty dmesg"
+
+cp "$BUSYBOX" "$ROOT/bin/busybox"
+chmod 0755 "$ROOT/bin/busybox"
+for a in $APPLETS; do ln -sf busybox "$ROOT/bin/$a"; done
+
+cp "$BLKID" "$ROOT/usr/sbin/blkid"
+cp "$SPLASH_DRM" "$ROOT/usr/bin/splash-drm"
+cp "$SPLASH_CTL" "$ROOT/usr/bin/splash-ctl"
+cp "$SHARE/init" "$ROOT/init"
+cp "$SHARE/splash.json" "$ROOT/usr/share/splash/splash.json"
+chmod 0755 "$ROOT/usr/sbin/blkid" "$ROOT/usr/bin/splash-drm" \
+           "$ROOT/usr/bin/splash-ctl" "$ROOT/init"
+
+# ---- shared libraries ----------------------------------------------------
+# splash-drm and splash-ctl are static; busybox and blkid are not. Resolve the
+# closure with the musl loader itself rather than hardcoding a list, so a
+# changed link order or a new dependency cannot silently produce an initrd that
+# fails to exec anything.
+LOADER=$(ls /lib/ld-musl-*.so.1 2>/dev/null | head -1) \
+	|| die "no musl loader in /lib"
+
+copy_libs() {
+	"$LOADER" --list "$1" 2>/dev/null | while read -r line; do
+		# lines look like:  libc.so => /lib/libc.so (0x...)
+		p=${line#*=> }
+		p=${p%% (*}
+		case "$p" in
+			/*) ;;
+			*) continue ;;
+		esac
+		[ -f "$p" ] || continue
+		cp -L "$p" "$ROOT/lib/$(basename "$p")" 2>/dev/null || true
+	done
+}
+
+copy_libs "$BUSYBOX"
+copy_libs "$BLKID"
+
+# The loader is libc.so itself; the interpreter path must exist under that name.
+cp -L "$LOADER" "$ROOT/lib/$(basename "$LOADER")" 2>/dev/null || true
+[ -e "$ROOT/lib/libc.so" ] || cp -L "$LOADER" "$ROOT/lib/libc.so"
+chmod 0755 "$ROOT"/lib/*.so* 2>/dev/null || true
+
+[ -s "$ROOT/lib/$(basename "$LOADER")" ] \
+	|| die "failed to stage the musl loader — the initrd would exec nothing"
+
+# Strip the staged copies if a strip is available, leaving the system's own
+# libraries untouched. This matters here because the rootfs deliberately keeps
+# shared objects unstripped so they can be linked against on the device, which
+# makes libc.so about six times its stripped size — dead weight in an initrd
+# that nothing will ever debug. --strip-unneeded keeps .dynsym and the section
+# headers, so even the copies stay usable; only .debug_* and .symtab go.
+#
+# Set STRIP_LIBS=0 in the config to skip this.
+if [ "${STRIP_LIBS:-1}" = 1 ] && command -v strip >/dev/null 2>&1; then
+	before=$(cat "$ROOT"/lib/*.so* 2>/dev/null | wc -c)
+	for f in "$ROOT"/lib/*.so*; do
+		[ -f "$f" ] || continue
+		cp "$f" "$f.orig" || continue
+		if strip --strip-unneeded "$f" 2>/dev/null && [ -s "$f" ]; then
+			rm -f "$f.orig"
+		else
+			# Never ship a library we failed to strip cleanly.
+			mv "$f.orig" "$f"
+		fi
+	done
+	after=$(cat "$ROOT"/lib/*.so* 2>/dev/null | wc -c)
+	printf 'splash-initrd-build: stripped staged libraries, %s -> %s bytes\n' \
+		"$before" "$after"
+fi
+
+# ---- splash assets -------------------------------------------------------
+for f in /usr/share/splash/fonts/*.ttf; do
+	[ -e "$f" ] || die "no fonts in /usr/share/splash/fonts (install splash-files)"
+	cp "$f" "$ROOT/usr/share/splash/fonts/"
+done
+[ -r /usr/share/splash/images/splash.png ] \
+	|| die "missing /usr/share/splash/images/splash.png (install splash-files)"
+cp /usr/share/splash/images/splash.png "$ROOT/usr/share/splash/images/"
+
+# ---- i915 firmware -------------------------------------------------------
+for f in $FW_FILES; do
+	[ -r "$FWDIR/i915/$f" ] || die "missing firmware $FWDIR/i915/$f — rebuild the package with it selected"
+	cp "$FWDIR/i915/$f" "$ROOT/lib/firmware/i915/"
+done
+
+# ---- device nodes --------------------------------------------------------
+# /dev/console is needed for PID 1's stdio before the init mounts devtmpfs.
+mknod -m 0600 "$ROOT/dev/console" c 5 1
+mknod -m 0666 "$ROOT/dev/null"    c 1 3
+
+# ---- early cpio: CPU microcode, uncompressed -----------------------------
+if [ -n "$UCODE_FILES" ]; then
+	set --
+	for f in $UCODE_FILES; do
+		[ -r "$FWDIR/intel-ucode/$f" ] \
+			|| die "missing microcode $FWDIR/intel-ucode/$f — rebuild the package with it listed"
+		set -- "$@" "$FWDIR/intel-ucode/$f"
+	done
+	iucode_tool -q --write-earlyfw="$STAGE/early.cpio" "$@"
+	echo "splash-initrd-build: microcode in the early cpio:"
+	iucode_tool -l "$@" 2>/dev/null | sed -n 's/^  /    /p'
+else
+	: > "$STAGE/early.cpio"
+	echo "splash-initrd-build: WARNING no UCODE_FILES set — no microcode will be applied" >&2
+fi
+
+# ---- main cpio -----------------------------------------------------------
+( cd "$ROOT" && find . | sort | cpio -o -H newc 2>/dev/null ) \
+	| gzip -9 > "$STAGE/main.cpio.gz"
+
+mkdir -p "$(dirname "$OUT")"
+cat "$STAGE/early.cpio" "$STAGE/main.cpio.gz" > "$OUT"
+sync
+
+printf 'splash-initrd-build: wrote %s\n' "$OUT"
+printf '  early (ucode): %s bytes (uncompressed)\n' "$(wc -c < "$STAGE/early.cpio")"
+printf '  main (gzip):   %s bytes\n' "$(wc -c < "$STAGE/main.cpio.gz")"
+printf '  total:         %s bytes\n' "$(wc -c < "$OUT")"
