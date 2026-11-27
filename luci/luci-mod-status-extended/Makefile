@@ -23,8 +23,8 @@ define Package/luci-mod-status-extended
 endef
 
 define Build/Prepare
-	mkdir -p $(PKG_BUILD_DIR)
-	$(CP) $(LUCI_MOD_STATUS_DIR)/. $(PKG_BUILD_DIR)/
+	mkdir -p $(PKG_BUILD_DIR)/src
+	$(CP) $(LUCI_MOD_STATUS_DIR)/. $(PKG_BUILD_DIR)/src/
 endef
 
 define Build/Configure
@@ -34,7 +34,7 @@ define Build/Compile
 endef
 
 define Package/luci-mod-status-extended/install
-	$(CP) $(PKG_BUILD_DIR)/. $(1)/
+	$(CP) $(PKG_BUILD_DIR)/src/. $(1)/
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/svg
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/svg/feature-enabled.svg $(1)/www/luci-static/resources/svg/
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/svg/feature-disabled.svg $(1)/www/luci-static/resources/svg/
