@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=refind
 PKG_VERSION:=0.14.2
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=refind-$(if $(CONFIG_REFIND_TIANOCORE),bin,bin-gnuefi)-$(PKG_VERSION).zip
 PKG_SOURCE_URL:=https://downloads.sourceforge.net/project/refind/$(PKG_VERSION)
@@ -20,10 +20,10 @@ PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=0
 
 PKG_CONFIG_DEPENDS := \
-	REFIND_TIANOCORE \
-	REFIND_GNUEFI \
-	REFIND_X64 \
-	REFIND_IA32
+	CONFIG_REFIND_TIANOCORE \
+	CONFIG_REFIND_GNUEFI \
+	CONFIG_REFIND_X64 \
+	CONFIG_REFIND_IA32
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -91,8 +91,10 @@ define Package/refind/install
 
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/fonts/*.png $(1)/usr/share/refind/fonts/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind/icons/*.png $(1)/usr/share/refind/icons/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/banners/*.{png,svg} $(1)/usr/share/refind/banners/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/keys/*.{cer,crt} $(1)/usr/share/refind/keys/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/banners/*.png $(1)/usr/share/refind/banners/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/banners/*.svg $(1)/usr/share/refind/banners/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/keys/*.cer $(1)/usr/share/refind/keys/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/keys/*.crt $(1)/usr/share/refind/keys/
 endef
 
 define Package/refind-scripts/install
