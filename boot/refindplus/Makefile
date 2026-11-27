@@ -7,12 +7,14 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=refindplus
 PKG_VERSION:=0.13.3.AC
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
-PKG_SOURCE:=RefindPlus_x64-001303_AC.zip
-PKG_SOURCE_URL:=https://github.com/dakanji/RefindPlus/releases/download/v0.13.3.AC
-PKG_HASH:=skip
-PKG_BUILD_DIR:=$(BUILD_DIR)/RefindPlus_x64-001303_AC
+REFINDPLUS_PKGVER:=$(shell echo "$(PKG_VERSION)" | awk -F'.' '{printf "%02d%02d%02d_AC", $$1, $$2, $$3}')
+
+PKG_SOURCE:=RefindPlus_x64-$(REFINDPLUS_PKGVER).zip
+PKG_SOURCE_URL:=https://github.com/dakanji/RefindPlus/releases/download/v$(PKG_VERSION)
+PKG_HASH:=9c392d3d0d4845412a86370dbe23d8f6a493180cb2b84efb7df9492ab58b269f
+PKG_BUILD_DIR:=$(BUILD_DIR)/RefindPlus_x64-$(REFINDPLUS_PKGVER)
 
 PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE.txt
@@ -20,8 +22,8 @@ PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=0
 
 PKG_CONFIG_DEPENDS := \
-	REFINDPLUS_RELEASE \
-	REFINDPLUS_DEBUG
+	CONFIG_REFINDPLUS_RELEASE \
+	CONFIG_REFINDPLUS_DEBUG
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -85,7 +87,7 @@ define Package/refindplus/install
 		$(1)/usr/share/refindplus/fonts \
 		$(1)/usr/share/refindplus/icons \
 		$(1)/usr/share/refindplus/banners \
-		$(1)/usr/share/refindplus/keys		
+		$(1)/usr/share/refindplus/keys
 
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/RefindPlus_x64-$(if $(CONFIG_REFINDPLUS_DEBUG),DBG,REL).efi $(1)/usr/share/refindplus/refindplus_x64.efi
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/OtherBinaries/*.efi $(1)/usr/share/refindplus/drivers_x64/
@@ -95,8 +97,10 @@ define Package/refindplus/install
 
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/fonts/*.png $(1)/usr/share/refindplus/fonts/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/refind/icons/*.png $(1)/usr/share/refindplus/icons/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/banners/*.{png,svg} $(1)/usr/share/refindplus/banners/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/keys/*.{cer,crt} $(1)/usr/share/refindplus/keys/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/banners/*.png $(1)/usr/share/refindplus/banners/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/banners/*.svg $(1)/usr/share/refindplus/banners/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/keys/*.cer $(1)/usr/share/refindplus/keys/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind-bin-0.13.3.1/keys/*.crt $(1)/usr/share/refindplus/keys/
 endef
 
 $(eval $(call BuildPackage,refindplus))
