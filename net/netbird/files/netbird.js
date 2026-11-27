@@ -60,5 +60,19 @@ return network.registerProtocol('netbird', {
 			_('netbird state directory (NB_STATE_DIR). Default: /root/.config/netbird.'));
 		o.placeholder = '/root/.config/netbird';
 		o.rmempty = true;
+
+		o = s.taboption('general', form.Value, 'setup_key_file', _('Setup key file'),
+			_('Path to a root-only file containing the NetBird setup key. The key itself is not stored in /etc/config/network.'));
+		o.placeholder = '/etc/netbird/setup-key';
+		o.rmempty = true;
+
+		o = s.taboption('general', form.Value, 'management_url', _('Management URL'),
+			_('Optional NetBird Management Service URL.'));
+		o.placeholder = 'https://api.netbird.io:443';
+		o.rmempty = true;
+
+		o = s.taboption('general', form.Value, 'hostname', _('NetBird hostname'),
+			_('Optional hostname registered for this peer.'));
+		o.rmempty = true;
 	}
 });

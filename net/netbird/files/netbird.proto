@@ -29,6 +29,9 @@
 #     option searchdomain 'netbird.cloud'
 #     option state_dir  '/root/.config/netbird'   # NB_STATE_DIR (default shown)
 #     option delay      '25'                      # max seconds to wait for the tunnel
+#     option setup_key_file '/etc/netbird/setup-key' # root-only file, not the key itself
+#     option management_url 'https://netbird.example.com'
+#     option hostname 'openwrt-router'
 
 DAEMON=/usr/bin/netbird
 
@@ -45,17 +48,26 @@ proto_netbird_init_config() {
 	proto_config_add_string "device"
 	proto_config_add_string "searchdomain"
 	proto_config_add_string "state_dir"
+	proto_config_add_string "setup_key_file"
+	proto_config_add_string "management_url"
+	proto_config_add_string "hostname"
 	proto_config_add_int "delay"
 }
 
 proto_netbird_setup() {
 	local cfg="$1"
-	local device searchdomain state_dir delay
+	local device searchdomain state_dir setup_key_file management_url hostname delay
 
-	json_get_vars device searchdomain state_dir delay
+	json_get_vars device searchdomain state_dir setup_key_file management_url hostname delay
 	[ -n "$device" ]    || device="wt0"
 	[ -n "$state_dir" ] || state_dir="/root/.config/netbird"
 	[ -n "$delay" ]     || delay=25
+
+	if [ -n "$setup_key_file" ] && { [ ! -f "$setup_key_file" ] || [ ! -r "$setup_key_file" ]; }; then
+		echo "netbird: setup-key-file is missing or unreadable: $setup_key_file"
+		proto_notify_error "$cfg" AUTH_FAILED
+		return 1
+	fi
 
 	# run the daemon in the foreground under netifd's supervision
 	proto_run_command "$cfg" env \
@@ -63,6 +75,33 @@ proto_netbird_setup() {
 		"NB_DISABLE_SSH_CONFIG=1" \
 		"NB_DNS_STATE_FILE=/var/lib/netbird/state.json" \
 		"$DAEMON" service run
+
+	# `service run` owns the daemon; `up` sends enrollment/configuration to that
+	# daemon. Keep credentials in a root-only file and pass only its path on argv.
+	if [ -n "$setup_key_file" ] || [ -n "$management_url" ] || [ -n "$hostname" ]; then
+		local socket_waited=0
+		while [ ! -S /var/run/netbird.sock ] && [ "$socket_waited" -lt "$delay" ]; do
+			sleep 1
+			socket_waited=$(( socket_waited + 1 ))
+		done
+		if [ ! -S /var/run/netbird.sock ]; then
+			echo "netbird: daemon control socket did not appear within ${delay}s"
+			proto_notify_error "$cfg" AUTH_FAILED
+			proto_kill_command "$cfg"
+			return 1
+		fi
+
+		set --
+		[ -n "$setup_key_file" ] && set -- "$@" --setup-key-file "$setup_key_file"
+		[ -n "$management_url" ] && set -- "$@" --management-url "$management_url"
+		[ -n "$hostname" ] && set -- "$@" --hostname "$hostname"
+		if ! "$DAEMON" up "$@"; then
+			echo "netbird: failed to apply login settings"
+			proto_notify_error "$cfg" AUTH_FAILED
+			proto_kill_command "$cfg"
+			return 1
+		fi
+	fi
 
 	# wait for the tunnel device to come up and acquire its address
 	local waited=0
