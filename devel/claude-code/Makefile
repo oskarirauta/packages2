@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=claude-code
-PKG_VERSION:=2.1.181
+PKG_VERSION:=2.1.220
 PKG_RELEASE:=1
 
 # Platform-specific native binary from the npm registry.
@@ -9,7 +9,7 @@ PKG_RELEASE:=1
 # PKG_HASH if aarch64 targets are needed.
 PKG_SOURCE:=claude-code-linux-x64-musl-$(PKG_VERSION).tgz
 PKG_SOURCE_URL:=https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64-musl/-
-PKG_HASH:=7bf1807d002ae3dbf32bd7aa85c16c0fed62ec4da07c371c93dcd47e6fa91fe6
+PKG_HASH:=c7fb93a1c3ea5c796306137d868d80e1b8d076ae0c5b4e84f235bd71fdb72ddc
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
