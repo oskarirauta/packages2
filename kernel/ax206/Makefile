@@ -16,7 +16,7 @@ include $(INCLUDE_DIR)/package.mk
 define KernelPackage/ax206
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=AX206/DPF driver
-  DEPENDS:=@DISPLAY_SUPPORT +kmod-backlight +kmod-drm +kmod-drm-dma-helper +kmod-drm-client-lib +kmod-drm-display-helper
+  DEPENDS:=@DISPLAY_SUPPORT +kmod-backlight +kmod-drm +kmod-drm-dma-helper +kmod-drm-display-helper
   FILES:=$(PKG_BUILD_DIR)/ax206.ko $(PKG_BUILD_DIR)/drm/ax206-drm.ko $(PKG_BUILD_DIR)/bl/ax206-bl.ko
   AUTOLOAD:=$(call AutoProbe,ax206 ax206-drm ax206-bl)
 endef

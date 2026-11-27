@@ -16,7 +16,7 @@ include $(INCLUDE_DIR)/package.mk
 define KernelPackage/beadapanel
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=NXElec BeadaPanel driver
-  DEPENDS:=@DISPLAY_SUPPORT +kmod-backlight +kmod-drm +kmod-drm-dma-helper +kmod-drm-client-lib +kmod-drm-display-helper
+  DEPENDS:=@DISPLAY_SUPPORT +kmod-backlight +kmod-drm +kmod-drm-dma-helper +kmod-drm-display-helper
   FILES:=$(PKG_BUILD_DIR)/beadapanel.ko $(PKG_BUILD_DIR)/drm/beada-drm.ko $(PKG_BUILD_DIR)/bl/beada-bl.ko
   AUTOLOAD:=$(call AutoProbe,beadapanel beada-drm beada-bl)
 endef
