@@ -23,11 +23,12 @@ PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 # binary package i915-firmware-dmc, but they are built by linux-firmware.
 PKG_BUILD_DEPENDS:=intel-microcode linux-firmware
 
-# Follow the versions selected by OpenWrt's own firmware package recipes. The
-# build helper then addresses those exact source trees, even if older trees are
-# left in build_dir from previous package builds.
+# Follow the versions selected by OpenWrt's own firmware package recipes. These
+# exact source paths also keep stale build_dir trees from being selected.
 INTEL_MICROCODE_VERSION:=$(shell sed -n 's/^PKG_VERSION:=//p' $(TOPDIR)/package/firmware/intel-microcode/Makefile)
 LINUX_FIRMWARE_VERSION:=$(shell sed -n 's/^PKG_VERSION:=//p' $(TOPDIR)/package/firmware/linux-firmware/Makefile)
+INTEL_UCODE_SOURCE_DIR:=$(BUILD_DIR)/Intel-Linux-Processor-Microcode-Data-Files-microcode-$(INTEL_MICROCODE_VERSION)/intel-ucode
+I915_FIRMWARE_SOURCE_DIR:=$(BUILD_DIR)/linux-firmware-$(LINUX_FIRMWARE_VERSION)/i915
 
 PKG_CONFIG_DEPENDS:= \
 	CONFIG_SPLASH_INITRD_UCODE_FILES \
@@ -215,6 +216,13 @@ I915_FILES:= \
 	$(if $(CONFIG_SPLASH_INITRD_DMC_MTL),mtl_dmc.bin) \
 	$(if $(CONFIG_SPLASH_INITRD_GUC_ADLP),adlp_guc_70.bin tgl_guc_70.bin tgl_huc.bin)
 
+# Include the selected upstream blobs in OpenWrt's normal prepared-stamp
+# signature. A changed firmware package version/path or selected source file
+# timestamp then invalidates this package's configured/built stamps.
+PKG_FILE_DEPENDS += \
+	$(addprefix $(INTEL_UCODE_SOURCE_DIR)/,$(UCODE_FILES)) \
+	$(addprefix $(I915_FIRMWARE_SOURCE_DIR)/,$(I915_FILES))
+
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 endef
@@ -225,9 +233,8 @@ endef
 define Build/Compile
 	rm -rf $(PKG_BUILD_DIR)/firmware
 	$(SHELL) ./files/collect-firmware.sh \
-		"$(BUILD_DIR)" "$(PKG_BUILD_DIR)/firmware" \
-		"$(UCODE_FILES)" "$(strip $(I915_FILES))" \
-		"$(INTEL_MICROCODE_VERSION)" "$(LINUX_FIRMWARE_VERSION)"
+		"$(INTEL_UCODE_SOURCE_DIR)" "$(I915_FIRMWARE_SOURCE_DIR)" \
+		"$(PKG_BUILD_DIR)/firmware" "$(UCODE_FILES)" "$(strip $(I915_FILES))"
 endef
 
 define Package/splash-initrd/conffiles
