@@ -42,7 +42,9 @@ define Package/uxcd/description
   Ships three programs - uxcd (daemon), uxc (CLI) and uxe (exec/shell) - and the
   netifd "netns" protocol. `uxc pull` (fetch a registry image) and `uxc build`
   (build from a Dockerfile, no Docker daemon) are built in: the converter is
-  linked into uxcd/uxc, so no separate package is required.
+  linked into uxcd/uxc, so no separate package is required. uxcd also requires
+  cntrinit for wizard-created development containers; cntrinit is packaged
+  separately so other container managers can use it too.
 endef
 
 # /etc/config/uxcd is preserved across sysupgrade.
