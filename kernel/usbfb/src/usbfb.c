@@ -78,6 +78,7 @@ struct usbfb_info {
 	int data_size;
 #if IS_ENABLED(CONFIG_BACKLIGHT_CLASS_DEVICE) || IS_ENABLED(CONFIG_FB_BACKLIGHT)
 	int power;
+	struct backlight_device *bl_dev;
 #endif
 
 	/* screen info */
@@ -482,7 +483,6 @@ static const struct backlight_ops usb_fb_bl_ops = {
 
 static void usb_fb_bl_init(struct usbfb_info *uinfo)
 {
-	struct fb_info *info = uinfo->info;
 	struct device *dev = &uinfo->interface->dev;
 	struct backlight_properties props;
 	struct backlight_device *bd;
@@ -493,12 +493,12 @@ static void usb_fb_bl_init(struct usbfb_info *uinfo)
 	bd = backlight_device_register("usbfb_bl", dev, uinfo, &usb_fb_bl_ops, &props);
 
 	if (IS_ERR(bd)) {
-		info->bl_dev = NULL;
+		uinfo->bl_dev = NULL;
 		dev_err(dev, "unable to register backlight device\n");
 		return;
 	}
 
-	info->bl_dev = bd;
+	uinfo->bl_dev = bd;
 	bd->props.brightness = bd->props.max_brightness;
 	// bd->props.fb_blank = FB_BLANK_UNBLANK;
 	bd->props.power = FB_BLANK_UNBLANK;
@@ -510,12 +510,12 @@ static void usb_fb_bl_init(struct usbfb_info *uinfo)
 
 static void usb_fb_bl_exit(struct usbfb_info *uinfo)
 {
-	struct fb_info *info = uinfo->info;
-	struct backlight_device *bd = info->bl_dev;
+	struct backlight_device *bd = uinfo->bl_dev;
 	struct device *dev = &uinfo->interface->dev;
 
 	if ( bd != NULL ) {
 		backlight_device_unregister(bd);
+		uinfo->bl_dev = NULL;
 		dev_info(dev, "backlight unregistered\n");
 	}
 }
