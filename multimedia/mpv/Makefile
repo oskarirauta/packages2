@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mpv
 PKG_VERSION:=0.41.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/mpv-player/mpv/tar.gz/v$(PKG_VERSION)?
@@ -22,7 +22,7 @@ define Package/mpv
   CATEGORY:=Multimedia
   TITLE:=Video player based on MPlayer/mplayer2
   URL:=https://mpv.io/
-  DEPENDS:=+libarchive +libass +libdrm +libjpeg +libplacebo +libuchardet +libva +libwayland +libxkbcommon +alsa-lib +libffmpeg +libdisplay-info +zlib
+  DEPENDS:=+libarchive +libass +libdrm +libjpeg +libplacebo +libuchardet +libva +libwayland +libxkbcommon +alsa-lib +libffmpeg-full +libdisplay-info +zlib
 endef
 
 define Package/mpv/description
