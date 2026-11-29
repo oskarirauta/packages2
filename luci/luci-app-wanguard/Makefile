@@ -10,3 +10,5 @@ LUCI_DEPENDS:=+wanguard
 LUCI_PKGARCH:=all
 
 include ../../../luci/luci.mk
+
+# call BuildPackage - OpenWrt package build
