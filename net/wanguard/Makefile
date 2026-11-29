@@ -1,0 +1,44 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=wanguard
+PKG_VERSION:=0.9.0
+PKG_RELEASE:=1
+
+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard/releases/download/$(PKG_VERSION)
+PKG_HASH:=4fc67935853a638acfedd75ec6dc42c60c2e0e5e259e24d9278a39a5640128ce
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+
+PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
+PKG_LICENSE:=MIT
+PKG_LICENSE_FILES:=LICENSE
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/wanguard
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=WAN connection monitor with bounded recovery
+  URL:=https://github.com/oskarirauta/wanguard
+  DEPENDS:=+libubus +libubox +libblobmsg-json +libstdcpp
+endef
+
+define Package/wanguard/description
+ C++ WAN monitoring daemon, ubus API, UCI configuration and optional recovery.
+endef
+
+define Package/wanguard/conffiles
+/etc/config/wanguard
+endef
+
+define Package/wanguard/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/uci-defaults $(1)/usr/share/rpcd/acl.d $(1)/usr/share/wanguard
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wanguardd $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/package/files/wanguard.init $(1)/etc/init.d/wanguard
+	$(INSTALL_CONF) $(PKG_BUILD_DIR)/package/files/wanguard.config $(1)/etc/config/wanguard
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/50-wanguard $(1)/etc/uci-defaults/50-wanguard
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/wanguard-acl.json $(1)/usr/share/rpcd/acl.d/wanguard.json
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/wanguard.config $(1)/usr/share/wanguard/wanguard.config.example
+endef
+
+$(eval $(call BuildPackage,wanguard))
