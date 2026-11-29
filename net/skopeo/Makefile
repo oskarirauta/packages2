@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=skopeo
 PKG_VERSION:=1.20.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/containers/skopeo/tar.gz/v$(PKG_VERSION)?
@@ -31,6 +31,8 @@ define Package/skopeo/description
 endef
 
 MAKE_VARS += \
+	GO="$(STAGING_DIR_HOSTPKG)/lib/go-$(GO_HOST_VERSION)/bin/go" \
+	GOFLAGS="-buildvcs=false" \
 	DISABLE_DOCS=1 \
 	PKG_CONFIG="$(STAGING_DIR_HOST)/bin/pkg-config" \
 	PKG_CONFIG_PATH="$(STAGING_DIR)/usr/lib/pkgconfig" \
