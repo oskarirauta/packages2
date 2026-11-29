@@ -31,6 +31,10 @@ define Package/wanguard/conffiles
 /etc/config/wanguard
 endef
 
+define Build/Compile
+	$(MAKE) -C $(PKG_BUILD_DIR) CXX="$(TARGET_CXX)" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS)" wanguardd
+endef
+
 define Package/wanguard/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/uci-defaults $(1)/usr/share/rpcd/acl.d $(1)/usr/share/wanguard
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wanguardd $(1)/usr/sbin/
