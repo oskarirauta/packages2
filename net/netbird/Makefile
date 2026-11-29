@@ -21,7 +21,7 @@ GO_PKG_BUILD_PKG:=$(GO_PKG)/client
 GO_PKG_LDFLAGS_X:=$(GO_PKG)/version.version=$(PKG_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
-include ../../../packages/lang/golang/golang-package.mk
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Package/netbird
   SECTION:=net

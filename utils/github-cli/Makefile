@@ -22,7 +22,7 @@ GO_PKG_BUILD_PKG:=$(GO_PKG)/cmd/gh
 GO_PKG_LDFLAGS_X:=$(GO_PKG)/internal/build.Version=$(PKG_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
-include ../../../packages/lang/golang/golang-package.mk
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Package/github-cli
   SECTION:=utils

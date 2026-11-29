@@ -20,7 +20,7 @@ GO_PKG:=github.com/junegunn/fzf
 GO_PKG_BUILD_PKG:=$(GO_PKG)
 
 include $(INCLUDE_DIR)/package.mk
-include ../../../packages/lang/golang/golang-package.mk
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Package/fzf
   SECTION:=utils
