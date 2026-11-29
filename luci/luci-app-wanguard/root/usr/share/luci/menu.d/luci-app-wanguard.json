@@ -1,0 +1,8 @@
+{
+  "admin/network/wanguard": {
+    "title": "WAN Monitor",
+    "order": 90,
+    "action": { "type": "view", "path": "network/wanguard" },
+    "depends": { "acl": [ "luci-app-wanguard" ] }
+  }
+}
