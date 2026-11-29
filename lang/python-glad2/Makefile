@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=python-glad2
 PKG_VERSION:=2.0.8
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PYPI_NAME:=glad2
 PKG_HASH:=b84079b9fa404f37171b961bdd1d8da21370e6c818defb8481c5b3fe3d6436da
@@ -23,11 +23,11 @@ HOST_BUILD_DEPENDS:= \
 	python-wheel/host \
 	python-setuptools-scm/host
 
-include ../../../packages/lang/python/pypi.mk
+include $(TOPDIR)/feeds/packages/lang/python/pypi.mk
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/host-build.mk
-include ../../../packages/lang/python/python3-package.mk
-include ../../../packages/lang/python/python3-host-build.mk
+include $(TOPDIR)/feeds/packages/lang/python/python3-package.mk
+include $(TOPDIR)/feeds/packages/lang/python/python3-host-build.mk
 
 define Package/python3-glad2
   SECTION:=lang
@@ -44,6 +44,15 @@ Glad uses the official Khronos-XML specs to generate a GL/GLES/EGL/GLX/VK/WGL Lo
 endef
 
 $(eval $(call Py3Package,python3-glad2))
+# The generic Py3Package source variant loses its inherited TITLE here when
+# package metadata is generated from this feed recipe. Keep the optional source
+# package metadata complete even when only the runtime package is selected.
+define Package/python3-glad2-src
+  SECTION:=opt
+  CATEGORY:=Extra packages
+  TITLE:=Python source files for glad2
+  DEPENDS:=
+endef
 $(eval $(call BuildPackage,python3-glad2))
 $(eval $(call BuildPackage,python3-glad2-src))
 $(eval $(call HostBuild))
