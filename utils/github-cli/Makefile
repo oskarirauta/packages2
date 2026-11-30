@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=github-cli
-PKG_VERSION:=2.83.2
+PKG_VERSION:=2.106.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/cli/cli/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=c031ca887d3aaccb40402a224d901c366852f394f6b2b60d1158f20569e33c89
+PKG_HASH:=ffbaa7f4ba49ca7755ad29c4c92ae28046a969c47476a2218e3ae30183f81346
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT
@@ -22,7 +22,7 @@ GO_PKG_BUILD_PKG:=$(GO_PKG)/cmd/gh
 GO_PKG_LDFLAGS_X:=$(GO_PKG)/internal/build.Version=$(PKG_VERSION)
 
 include $(INCLUDE_DIR)/package.mk
-include ../../../packages/lang/golang/golang-package.mk
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Package/github-cli
   SECTION:=utils

@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=skopeo
-PKG_VERSION:=1.20.0
+PKG_VERSION:=1.25.2
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/containers/skopeo/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=0c19fe51b2cd8d1bd5e38c03b97421e318fc08153bdf5ef2f816a29889eacdef
+PKG_HASH:=d2ebe154195934908e2dd8d992bfda5dc554e1f5d8586c49b6a931fd69563d24
 
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=LICENSE
@@ -16,7 +16,7 @@ PKG_BUILD_DEPENDS:=golang/host
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include ../../../packages/lang/golang/golang-package.mk
+include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 
 define Package/skopeo
   SECTION:=net
@@ -31,6 +31,14 @@ define Package/skopeo/description
 endef
 
 MAKE_VARS += \
+	GO="$(STAGING_DIR_HOSTPKG)/lib/go-$(GO_HOST_VERSION)/bin/go" \
+	GOOS="$(GO_OS)" \
+	GOARCH="$(GO_ARCH)" \
+	GOENV=off \
+	GOTOOLCHAIN=local \
+	GOCACHE="$(GO_BUILD_CACHE_DIR)" \
+	GOMODCACHE="$(GO_MOD_CACHE_DIR)" \
+	GOFLAGS="-buildvcs=false" \
 	DISABLE_DOCS=1 \
 	PKG_CONFIG="$(STAGING_DIR_HOST)/bin/pkg-config" \
 	PKG_CONFIG_PATH="$(STAGING_DIR)/usr/lib/pkgconfig" \

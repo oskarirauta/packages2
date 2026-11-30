@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=github-cli-zsh-completion
-PKG_VERSION:=2.83.2
+PKG_VERSION:=2.106.0
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
@@ -15,7 +15,7 @@ define Package/$(PKG_NAME)
   SUBMENU:=ZSH extensions
   TITLE:=Zsh completion for gh (GitHub CLI)
   URL:=https://cli.github.com
-  DEPENDS:=+zsh
+  DEPENDS:=+github-cli +zsh
 endef
 
 define Package/$(PKG_NAME)/description

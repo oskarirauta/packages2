@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fzf-zsh-completion
-PKG_VERSION:=0.54.3
+PKG_VERSION:=0.74.5
 PKG_RELEASE:=1
 
 PKG_SOURCE:=fzf-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/junegunn/fzf/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=skip
+PKG_HASH:=5529d08897b85ae773695787c811ff9c9eeee32419c8a297fa1dbe586ed0a27e
 PKG_BUILD_DIR:=$(BUILD_DIR)/fzf-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
