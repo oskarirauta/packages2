@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=glow
-PKG_VERSION:=2.1.2
+PKG_VERSION:=3.0.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/charmbracelet/glow/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=1b933139da1d08647bf5b3f112cab9548fdc2b40c056c7fa3d84d8706de5265a
+PKG_HASH:=18df6f3c09157021366b8c702b5badba405d37dbb42f132353eb50c1b0d3f464
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT
@@ -16,7 +16,7 @@ PKG_BUILD_DEPENDS:=golang/host
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
-GO_PKG:=github.com/charmbracelet/glow/v2
+GO_PKG:=charm.land/glow/v3
 GO_PKG_BUILD_PKG:=$(GO_PKG)
 
 include $(INCLUDE_DIR)/package.mk
