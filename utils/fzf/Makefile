@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fzf
-PKG_VERSION:=0.54.3
+PKG_VERSION:=0.74.5
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/junegunn/fzf/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=6413f3916f8058b396820f9078b1336d94c72cbae39c593b1d16b83fcc4fdf74
+PKG_HASH:=5529d08897b85ae773695787c811ff9c9eeee32419c8a297fa1dbe586ed0a27e
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT
