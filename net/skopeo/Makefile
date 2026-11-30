@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=skopeo
-PKG_VERSION:=1.22.3
+PKG_VERSION:=1.25.2
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/containers/skopeo/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=f372e8c23407e727d6762d0bd6ff0804fc2180bc8af5c8a134197c756cff2737
+PKG_HASH:=d2ebe154195934908e2dd8d992bfda5dc554e1f5d8586c49b6a931fd69563d24
 
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=LICENSE
@@ -32,6 +32,12 @@ endef
 
 MAKE_VARS += \
 	GO="$(STAGING_DIR_HOSTPKG)/lib/go-$(GO_HOST_VERSION)/bin/go" \
+	GOOS="$(GO_OS)" \
+	GOARCH="$(GO_ARCH)" \
+	GOENV=off \
+	GOTOOLCHAIN=local \
+	GOCACHE="$(GO_BUILD_CACHE_DIR)" \
+	GOMODCACHE="$(GO_MOD_CACHE_DIR)" \
 	GOFLAGS="-buildvcs=false" \
 	DISABLE_DOCS=1 \
 	PKG_CONFIG="$(STAGING_DIR_HOST)/bin/pkg-config" \
