@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=servoshell
 PKG_VERSION:=0.6.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=v$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/servo/servo/archive/refs/tags
@@ -45,7 +45,7 @@ define Package/servoshell
   SUBMENU:=Wayland
   TITLE:=Servo demonstration browser shell
   URL:=https://servo.org/
-  DEPENDS:=$(RUST_ARCH_DEPENDS) +ca-certificates +fontconfig +glib2 +gstreamer1-libs +gstreamer1-plugins-base +gstreamer1-plugins-good +libfreetype +libgst1app +libgst1audio +libgst1gl +libgst1play +libgst1sdp +libgst1video +libgst1webrtc +libgstreamer1 +libmesa +libstdcpp +libudev-zero +libwayland +libxkbcommon
+  DEPENDS:=$(RUST_ARCH_DEPENDS) +ca-certificates +fontconfig +glib2 +gstreamer1-libs +gst1-plugins-base +gst1-plugins-good +libfreetype +libgst1app +libgst1audio +libgst1gl +libgst1play +libgst1sdp +libgst1video +libgst1webrtc +libgstreamer1 +libmesa +libstdcpp +libudev-zero +libwayland +libxkbcommon
 endef
 
 define Package/servoshell/description
