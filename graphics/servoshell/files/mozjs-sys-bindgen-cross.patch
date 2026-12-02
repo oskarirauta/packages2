@@ -1,0 +1,21 @@
+--- a/build.rs
++++ b/build.rs
+@@ -408,6 +408,12 @@
+-    for arg in compiler.args() {
+-        builder = builder.clang_arg(
+-            arg.to_str()
+-                .expect("Non UTF-8 compiler flag in cc::Build args"),
+-        );
+-    }
++    for arg in compiler.args() {
++        let arg = arg
++            .to_str()
++            .expect("Non UTF-8 compiler flag in cc::Build args");
++        // OpenWrt's GCC driver flags include GCC-only policy switches and
++        // linker arguments. libclang parses the same target headers below,
++        // but cannot accept those compiler-driver options.
++        if arg == "-fhonour-copts" || arg.starts_with("-Wl,") {
++            continue;
++        }
++        builder = builder.clang_arg(arg);
++    }

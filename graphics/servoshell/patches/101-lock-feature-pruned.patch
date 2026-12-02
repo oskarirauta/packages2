@@ -1,0 +1,96 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -102,8 +102,6 @@
+ [[package]]
+ name = "accesskit_winit"
+ version = "0.32.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1fe9a94394896352cc4660ca2288bd4ef883d83238853c038b44070c8f134313"
+ dependencies = [
+  "accesskit",
+  "accesskit_macos",
+@@ -490,12 +488,6 @@
+ ]
+ 
+ [[package]]
+-name = "as-raw-xcb-connection"
+-version = "1.0.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
+-
+-[[package]]
+ name = "as-slice"
+ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2355,7 +2347,6 @@
+ checksum = "967c5b323625d46d46a59b5daba3fef742248d27693cc18972458619858c4239"
+ dependencies = [
+  "accesskit_winit",
+- "arboard",
+  "bytemuck",
+  "egui",
+  "log",
+@@ -3135,7 +3126,7 @@
+  "vec_map",
+  "wasm-bindgen",
+  "web-sys",
+- "windows 0.62.2",
++ "windows 0.61.3",
+ ]
+ 
+ [[package]]
+@@ -3295,7 +3286,7 @@
+  "log",
+  "presser",
+  "thiserror 2.0.18",
+- "windows 0.62.2",
++ "windows 0.61.3",
+ ]
+ 
+ [[package]]
+@@ -4040,7 +4031,7 @@
+  "js-sys",
+  "log",
+  "wasm-bindgen",
+- "windows-core 0.62.2",
++ "windows-core 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -12437,7 +12428,6 @@
+  "atomic-waker",
+  "bitflags 2.13.1",
+  "block2 0.5.1",
+- "bytemuck",
+  "calloop",
+  "cfg_aliases",
+  "concurrent-queue",
+@@ -12454,7 +12444,6 @@
+  "objc2-foundation 0.2.2",
+  "objc2-ui-kit 0.2.2",
+  "orbclient",
+- "percent-encoding",
+  "pin-project",
+  "raw-window-handle",
+  "redox_syscall 0.4.1",
+@@ -12473,8 +12462,6 @@
+  "web-sys",
+  "web-time",
+  "windows-sys 0.52.0",
+- "x11-dl",
+- "x11rb",
+  "xkbcommon-dl",
+ ]
+ 
+@@ -12718,11 +12705,7 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
+ dependencies = [
+- "as-raw-xcb-connection",
+  "gethostname",
+- "libc",
+- "libloading 0.8.9",
+- "once_cell",
+  "rustix 1.1.4",
+  "x11rb-protocol",
+ ]

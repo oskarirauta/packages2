@@ -1,0 +1,7 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -482,3 +482,4 @@
+ #
+ # [patch."https://github.com/servo/<repository>"]
+ # <crate> = { path = "/path/to/local/checkout" }
++accesskit_winit = { path = "vendor/accesskit_winit-0.32.2" }

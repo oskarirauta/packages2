@@ -1,0 +1,35 @@
+--- a/ports/servoshell/desktop/accelerated_gl_media.rs
++++ b/ports/servoshell/desktop/accelerated_gl_media.rs
+@@ -15,28 +15,12 @@
+ #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+ pub(crate) fn setup_gl_accelerated_media(device: RefMut<'_, Device>, context: RefMut<'_, Context>) {
+     use servo::{MediaGlContext, MediaNativeDisplay, Servo};
+-    use surfman::multi::connection::NativeConnection;
+-    use surfman::multi::context::NativeContext;
+ 
+     let api = api(&device, &context);
+-    let context = match device.native_context(&context) {
+-        NativeContext::Default(NativeContext::Default(native_context)) => {
+-            MediaGlContext::Egl(native_context.egl_context as usize)
+-        },
+-        NativeContext::Default(NativeContext::Alternate(native_context)) => {
+-            MediaGlContext::Egl(native_context.egl_context as usize)
+-        },
+-        NativeContext::Alternate(_) => MediaGlContext::Unknown,
+-    };
+-    let display = match device.connection().native_connection() {
+-        surfman::NativeConnection::Default(NativeConnection::Default(connection)) => {
+-            MediaNativeDisplay::Egl(connection.0 as usize)
+-        },
+-        surfman::NativeConnection::Default(NativeConnection::Alternate(connection)) => {
+-            MediaNativeDisplay::X11(connection.x11_display as usize)
+-        },
+-        surfman::NativeConnection::Alternate(_) => MediaNativeDisplay::Unknown,
+-    };
++    // INTREPID builds Surfman with its native Wayland backend only. In this
++    // configuration these are concrete EGL types, not Unix multi-backend enums.
++    let context = MediaGlContext::Egl(device.native_context(&context).egl_context as usize);
++    let display = MediaNativeDisplay::Egl(device.connection().native_connection().0 as usize);
+     Servo::initialize_gl_accelerated_media(display, api, context);
+ }
+ 

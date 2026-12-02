@@ -1,0 +1,10 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -39,7 +39,6 @@
+     "accesskit_unix",
+     "async-io",
+     "rwh_06",
+-    "winit/x11",
+     "winit/wayland",
+ ]
+ rwh_05 = [

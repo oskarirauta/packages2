@@ -1,0 +1,51 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -283,7 +283,7 @@
+ wgpu-types = "30"
+ winapi = "0.3"
+ windows-sys = "0.61"
+-winit = "0.30.13"
++winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+ winresource = "0.1"
+ wio = "0.2"
+ wr_malloc_size_of = "0.2.2"
+--- a/ports/servoshell/Cargo.toml
++++ b/ports/servoshell/Cargo.toml
+@@ -71,6 +71,8 @@
+ vello = ["servo/vello"]
+ webgl_backtrace = ["servo/webgl_backtrace"]
+ webgl = ["servo/webgl"]
++webcrypto = ["servo/webcrypto"]
++dynamic_freetype = ["servo/dynamic_freetype"]
+ webgpu = ["servo/webgpu"]
+ webxr = ["servo/webxr"]
+ 
+@@ -136,7 +138,7 @@
+ dirs = { workspace = true }
+ egui = { workspace = true }
+ egui-file-dialog = { workspace = true }
+-egui-winit = { workspace = true, features = ["accesskit", "clipboard", "wayland"] }
++egui-winit = { workspace = true, features = ["accesskit", "smithay-clipboard", "wayland"] }
+ egui_glow = { workspace = true, features = ["winit"] }
+ gilrs = { workspace = true }
+ glow = { workspace = true }
+@@ -144,7 +146,7 @@
+ serde_json = { workspace = true }
+ # For optional feature servo-allocator/use-jemalloc and servo-allocator/allocation-tracking
+ servo-allocator = { workspace = true }
+-surfman = { workspace = true, features = ["sm-raw-window-handle-06", "sm-x11"] }
++surfman = { workspace = true, features = ["sm-raw-window-handle-06", "sm-wayland-default"] }
+ winit = { workspace = true }
+ 
+ [target.'cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "macos"))'.dependencies]
+--- a/components/shared/paint/Cargo.toml
++++ b/components/shared/paint/Cargo.toml
+@@ -44,7 +44,7 @@
+ strum = { workspace = true }
+ stylo = { workspace = true }
+ stylo_traits = { workspace = true }
+-surfman = { workspace = true, features = ["sm-x11"] }
++surfman = { workspace = true, features = ["sm-wayland-default"] }
+ tracing = { workspace = true, optional = true }
+ webrender_api = { workspace = true }
+ 
