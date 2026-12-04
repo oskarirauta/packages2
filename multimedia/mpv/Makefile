@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mpv
-PKG_VERSION:=0.41.0
-PKG_RELEASE:=2
+PKG_VERSION:=0.42.0
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/mpv-player/mpv/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209
+PKG_HASH:=bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=GPL-2.0-or-later
@@ -22,7 +22,7 @@ define Package/mpv
   CATEGORY:=Multimedia
   TITLE:=Video player based on MPlayer/mplayer2
   URL:=https://mpv.io/
-  DEPENDS:=+libarchive +libass +libdrm +libjpeg +libplacebo +libuchardet +libva +libwayland +libxkbcommon +alsa-lib +libffmpeg-full +libdisplay-info +zlib
+  DEPENDS:=+libarchive +libass +libcurl +libdrm +libjpeg +libplacebo +libuchardet +libva +libwayland +libxkbcommon +alsa-lib +libffmpeg-full +libdisplay-info +zlib
 endef
 
 define Package/mpv/description
@@ -40,6 +40,7 @@ MESON_ARGS += \
 	-Dcaca=disabled \
 	-Dcdda=disabled \
 	-Diconv=enabled \
+	-Dlibcurl=enabled \
 	-Duchardet=enabled \
 	-Duwp=disabled \
 	-Ddrm=enabled \

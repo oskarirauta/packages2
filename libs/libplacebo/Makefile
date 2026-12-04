@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libplacebo
-PKG_VERSION:=7.360.1
+PKG_VERSION:=7.387.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://code.videolan.org/videolan/libplacebo/-/archive/v$(PKG_VERSION)
-PKG_HASH:=14c0a99f4b01557ec9826ce6b1d52f6de21be274ba03fd5aab7307f18766dc39
+PKG_HASH:=3bf5d72786682c194387c33d563872f6bfe202a9816f9dde6535a31a9b2e0d74
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-v$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
