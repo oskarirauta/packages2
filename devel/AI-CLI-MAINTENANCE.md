@@ -94,6 +94,13 @@ Only version, source hash and the normal new-version release number were
 changed; no application source, dependency list, or build procedure required
 adaptation.
 
+Declared runtime dependencies are unchanged: AI-Agent needs `libcurl` and
+`libstdcpp`; uxcd needs `libubox`, `libubus`, `libblobmsg-json`, `libstdcpp`,
+`libcurl`, `zlib`, `libzstd`, `liblzma`, `ca-bundle`, and `cntrinit`; and
+`luci-app-uxcd` needs `luci-base` and `uxcd`. These package providers are
+available in the active x86_64 package set, including the current `libubus`
+ABI provider.
+
 | Package | Version | Source archive SHA256 | APK size | Installed payload |
 | --- | --- | --- | ---: | ---: |
 | `ai-agent` | 2.5.0-r1 | `cbc06080a4e677ad34d985c0f81ead524d0a1518017802937eb6aec5b4b3dcd3` | 735,942 B | 2,027,128 B |
