@@ -33,7 +33,7 @@ endef
 
 define Package/codex/description
   OpenAI's terminal coding agent, packaged from its official x86_64 musl
-  release binary. The APK-managed release does not self-install or update.
+  release binary. Use APK to manage package installation and upgrades.
 endef
 
 define Build/Prepare

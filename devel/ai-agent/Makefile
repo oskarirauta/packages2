@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ai-agent
-PKG_VERSION:=2.4.0
+PKG_VERSION:=2.5.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=AIAgent-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/oskarirauta/AIAgent/releases/download/$(PKG_VERSION)/
-PKG_HASH:=158b43e1678275821d98f34f6faa3b7857bc790a3e7e4223d9a4deef977d0fd1
+PKG_HASH:=cbc06080a4e677ad34d985c0f81ead524d0a1518017802937eb6aec5b4b3dcd3
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT
