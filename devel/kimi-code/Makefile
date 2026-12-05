@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kimi-code
-PKG_VERSION:=0.18.0
+PKG_VERSION:=2.9.0
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-linux-x64.zip
 PKG_SOURCE_URL_FILE:=kimi-code-linux-x64.zip
-PKG_HASH:=93f694264918dadb08755546f3c32128eaf3b0ba2727b277ea3c7445029f4833
+PKG_HASH:=a34bff2d83e231c9855a330c304a2a76533332f17d1bc19db43117dd0abfe545
 PKG_SOURCE_URL:=https://github.com/MoonshotAI/kimi-code/releases/download/%40moonshot-ai%2Fkimi-code%40$(PKG_VERSION)/
 
 PKG_BUILD_DEPENDS:=python3/host node/host
@@ -22,6 +22,7 @@ MUSL_ARCH:=$(if $(filter aarch64,$(ARCH)),aarch64,x86_64)
 PYTHON:=$(STAGING_DIR_HOSTPKG)/bin/python3
 NPX:=$(STAGING_DIR_HOSTPKG)/lib/node_modules/npm/bin/npx
 FUSE:=NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+POSTJECT_VERSION:=1.0.0-alpha.6
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -57,7 +58,7 @@ define Build/Compile
 		$(PKG_BUILD_DIR)/kimi-glibc $(PKG_BUILD_DIR)/sea-prep.blob
 	# 3. inject the blob into the musl node (postject runs under host node)
 	$(CP) $(PKG_BUILD_DIR)/node-bin $(PKG_BUILD_DIR)/kimi
-	cd $(PKG_BUILD_DIR) && $(NPX) -y postject kimi NODE_SEA_BLOB \
+	cd $(PKG_BUILD_DIR) && $(NPX) -y postject@$(POSTJECT_VERSION) kimi NODE_SEA_BLOB \
 		sea-prep.blob --sentinel-fuse $(FUSE)
 	chmod 0755 $(PKG_BUILD_DIR)/kimi
 endef
