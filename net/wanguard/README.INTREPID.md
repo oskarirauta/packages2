@@ -1,8 +1,12 @@
 # INTREPID Wanguard extensions
 
-This package carries two INTREPID-specific diagnostics improvements on top of
-Wanguard 0.9.0. They are intentionally optional and do not change WAN recovery
-policy.
+Wanguard 0.9.5 includes the ARP keepalive, ARP diagnostics, periodicity
+analysis, and the network-view improvements that were previously carried as
+INTREPID changes. The separately maintained LuCI package provides those views
+alongside the daemon and carries the matching ARP status summary row. INTREPID
+still carries package integration for safe migration of existing UCI
+configurations. These changes are intentionally optional and do not change WAN
+recovery policy.
 
 ## ARP keepalive
 
@@ -80,7 +84,7 @@ the resulting clean-install config as invalid. OpenWrt also preserves
 `/etc/config/wanguard` as a conffile during package upgrades, so a system
 upgraded from 0.9.0-r1 can retain a valid old file without that section. The
 LuCI `TypedSection` then has no matching section and displays no options. The
-0.9.0-r3 package uses the unique section name `keepalive`. It repairs only the
+INTREPID package uses the unique section name `keepalive`. It repairs only the
 known duplicate-name line in an r2-generated config, then runs an idempotent
 migration after a live APK install and again from first-boot defaults for
 offline image upgrades. It adds only a missing section and missing default

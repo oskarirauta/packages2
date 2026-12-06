@@ -79,6 +79,12 @@ return baseclass.extend({
 		row(_('Connectivity'), status.connectivity_state_stale ? connectivity + ' (' + _('last known') + ')' : connectivity);
 		row(_('Confirmed outages this session'), status.connectivity_losses || 0);
 
+		var arp = status.arp_keepalive || null;
+		if (arp)
+			row(_('ARP keepalive'), (arp.mode || _('Unknown')) + ': ' + (arp.state || _('Unknown')));
+		else
+			row(_('ARP keepalive'), _('Not reported'));
+
 		if (online) {
 			if (latestConnected)
 				row(_('Online since'), formatTime(latestConnected.time));

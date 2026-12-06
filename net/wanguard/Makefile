@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wanguard
-PKG_VERSION:=0.9.0
-PKG_RELEASE:=3
+PKG_VERSION:=0.9.5
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard/releases/download/$(PKG_VERSION)
-PKG_HASH:=4fc67935853a638acfedd75ec6dc42c60c2e0e5e259e24d9278a39a5640128ce
+PKG_HASH:=e1efe4b009cb694fc230324fb7967bb61d07cfb63859fc2e3c3a65a724f1ad76
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
