@@ -19,6 +19,10 @@ def run(binary, *args, check=True):
     return subprocess.run([str(binary), *args], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, check=check)
 
+def assert_variant_once(output, variant):
+    raw = variant.encode("utf-8")
+    assert output.count(b"[" + raw + b"]") + output.count(b"\xe2\x96\xa0 " + raw + b" \xe2\x96\xa0") == 1, variant
+
 for logo in logos:
     for subtitle in subtitles:
         args = ("--logo", logo, "--subtitle", subtitle)
@@ -26,8 +30,11 @@ for logo in logos:
         if reference is not None:
             assert default == run(reference, *args).stdout, ("feature-off changed", logo, subtitle)
         tagged = run(banner, *args, "--variant", "sysroot").stdout
-        assert tagged.count(b"[sysroot]") == 1, ("missing/duplicate label", logo, subtitle)
+        assert_variant_once(tagged, "sysroot")
         assert tagged.count(b"\n") == default.count(b"\n"), ("height changed", logo, subtitle)
+
+# Omitting the option keeps variant decoration opt-in on the default banner.
+assert b"variant-test-sentinel" not in run(banner).stdout
 
 with tempfile.TemporaryDirectory(prefix="banner-variant-") as temp:
     custom = pathlib.Path(temp) / "custom.logo"
@@ -35,17 +42,18 @@ with tempfile.TemporaryDirectory(prefix="banner-variant-") as temp:
     plain = run(banner, "--file", str(custom)).stdout
     tagged = run(banner, "--file", str(custom), "--variant", "recovery").stdout
     assert b"CUSTOM ART\n SECOND LINE" in tagged
-    assert tagged.count(b"[recovery]") == 1
+    assert_variant_once(tagged, "recovery")
     assert tagged.count(b"\n") == plain.count(b"\n")
 
 # Unknown text is valid because --variant is deliberately generic, not an enum.
-assert b"[unknown-state]" in run(banner, "--variant", "unknown-state").stdout
+assert_variant_once(run(banner, "--variant", "unknown-state").stdout, "unknown-state")
 assert run(banner, "--variant", check=False).returncode != 0
 for value in ("x" * 33, "界" * 17, "bad\x1b[31m", "line\nbreak", "\u0301"):
     assert run(banner, "--variant", value, check=False).returncode != 0, repr(value)
 assert run(banner, "--variant", "界").returncode == 0
 assert run(banner, "--help").returncode == 0
 assert run(banner, "--version").returncode == 0
+assert b"FAILSAFE MODE active" in run(banner, "--failsafe").stdout
 # Invalid UTF-8 argv is representable on POSIX and must be rejected cleanly.
 invalid = subprocess.run([str(banner), b"--variant", b"\xff"], stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE)
