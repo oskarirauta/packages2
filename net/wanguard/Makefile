@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wanguard
-PKG_VERSION:=0.9.5
+PKG_VERSION:=0.9.6
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard/releases/download/$(PKG_VERSION)
-PKG_HASH:=e1efe4b009cb694fc230324fb7967bb61d07cfb63859fc2e3c3a65a724f1ad76
+PKG_HASH:=066a4927e40ef2974b34d3d83282092bbdc0f30bf8869d75db5612084ab97bb8
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
@@ -48,8 +48,8 @@ define Package/wanguard/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/package/files/wanguard.init $(1)/etc/init.d/wanguard
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/package/files/wanguard.config $(1)/etc/config/wanguard
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/50-wanguard $(1)/etc/uci-defaults/50-wanguard
-	$(INSTALL_BIN) $(CURDIR)/files/wanguard-config-migrate $(1)/usr/libexec/
-	$(INSTALL_BIN) $(CURDIR)/files/95-wanguard-arp-config $(1)/etc/uci-defaults/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/package/files/wanguard-config-migrate $(1)/usr/libexec/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/package/files/95-wanguard-arp-config $(1)/etc/uci-defaults/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/wanguard-acl.json $(1)/usr/share/rpcd/acl.d/wanguard.json
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/wanguard.config $(1)/usr/share/wanguard/wanguard.config.example
 endef

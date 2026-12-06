@@ -1,6 +1,6 @@
 # INTREPID Wanguard extensions
 
-Wanguard 0.9.5 includes the ARP keepalive, ARP diagnostics, periodicity
+Wanguard 0.9.6 includes the ARP keepalive, ARP diagnostics, periodicity
 analysis, and the network-view improvements that were previously carried as
 INTREPID changes. The separately maintained LuCI package provides those views
 alongside the daemon and carries the matching ARP status summary row. INTREPID
@@ -84,17 +84,20 @@ the resulting clean-install config as invalid. OpenWrt also preserves
 `/etc/config/wanguard` as a conffile during package upgrades, so a system
 upgraded from 0.9.0-r1 can retain a valid old file without that section. The
 LuCI `TypedSection` then has no matching section and displays no options. The
-INTREPID package uses the unique section name `keepalive`. It repairs only the
-known duplicate-name line in an r2-generated config, then runs an idempotent
-migration after a live APK install and again from first-boot defaults for
-offline image upgrades. It adds only a missing section and missing default
-keys, preserves all existing settings, commits only when it changed the file,
-and asks the running daemon to reload. The daemon's existing UCI reload path
-applies the values to runtime status.
+Wanguard 0.9.6 includes the migrator, first-boot migration hook, and regression
+fixture. The feed installs these files from the versioned release archive
+instead of carrying duplicate local copies. The migration repairs only the
+known duplicate-name line in an r2-generated config, then runs idempotently
+after a live APK install and from first-boot defaults for offline image
+upgrades. It adds only a missing section and missing default keys, preserves
+existing settings, commits only when it changed the file, and asks the running
+daemon to reload. The daemon's existing UCI reload path applies the values to
+runtime status.
 
 ## Validation
 
-Run the package UCI migration regression fixture with:
+Run the release's UCI migration regression fixture after the package prepare
+step with:
 
 ```sh
 python3 feeds/packages2/net/wanguard/tests/config-migration.py

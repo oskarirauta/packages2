@@ -3,11 +3,18 @@
 
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MIGRATOR = ROOT / "files/wanguard-config-migrate"
+TOPDIR = ROOT.parents[3]
+PKG_VERSION = re.search(r"^PKG_VERSION:=(\S+)$", (ROOT / "Makefile").read_text(), re.M).group(1)
+MIGRATORS = sorted((TOPDIR / "build_dir").glob(
+    f"target-*/wanguard-{PKG_VERSION}/package/files/wanguard-config-migrate"))
+if len(MIGRATORS) != 1:
+    raise SystemExit("expected one extracted Wanguard %s source; run the package prepare step first" % PKG_VERSION)
+MIGRATOR = MIGRATORS[0]
 
 MOCK_UCI = r'''#!/usr/bin/env python3
 import os, pathlib, sys

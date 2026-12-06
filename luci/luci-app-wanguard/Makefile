@@ -1,8 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wanguard
-PKG_VERSION:=0.9.0
-PKG_RELEASE:=4
+PKG_VERSION:=0.9.6
+PKG_RELEASE:=1
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 
 LUCI_TITLE:=Wanguard WAN Monitor
