@@ -1,0 +1,249 @@
+diff --git a/README.md b/README.md
+index 8991b58..3b7b5fa 100644
+--- a/README.md
++++ b/README.md
+@@ -21,6 +21,7 @@ supported.
+   -c, --classic          use the classic logo
+   -f, --failsafe         show the failsafe banner
+       --file <filename>  read the logo from a file (UTF-8)
++      --variant <text>   show an optional system-variation label
+       --list             list the available logo and subtitle names
+   -v, --version          show version
+   -h, --help             this usage message
+@@ -34,6 +35,10 @@ Subtitles: `none, plain, extended, thintext, italy, italy_wide, bold, large`.
+ With none of `--logo`, `--subtitle` or `--file` given, the default banner is the
+ `modern` logo with the `italy` subtitle.
+ 
++`--variant <text>` optionally adds a short printable UTF-8 label (maximum 32 terminal columns), for example `--variant sysroot`. The option is disabled unless explicitly supplied. When it fits, the label shares the selected subtitle row; otherwise it appears in the upper separator. It never rewrites logo or custom-file artwork. Control characters, invalid UTF-8 and overlong labels are rejected.
++
++`--variant <text>` optionally adds a short printable UTF-8 label (maximum 32 terminal columns), for example `--variant sysroot`. The option is disabled unless explicitly supplied. When it fits, the label shares the selected subtitle row; otherwise it appears in the upper separator. It never rewrites logo or custom-file artwork. Control characters, invalid UTF-8 and overlong labels are rejected.
++
+ The release line is read from `/etc/openwrt_release`; it can also be hardcoded at
+ build time via the `RELEASE_NAME` define (see the Makefile).
+ 
+diff --git a/include/logo.hpp b/include/logo.hpp
+index e18b1bc..cd6b145 100644
+--- a/include/logo.hpp
++++ b/include/logo.hpp
+@@ -28,7 +28,10 @@ namespace banner {
+ 
+ 	extern bool logo_error;
+ 
+-	const std::string logo(const std::string& filename = "", const BANNER& props = BANNER());
++	const std::string logo(const std::string& filename = "", const BANNER& props = BANNER(),
++		const std::string& variant = "", bool* variant_inline = nullptr);
++	const int variant_width(const std::string& text);
++	const int longest_line_width(const std::string& text);
+ 	const int logo_size(const LOGO& logo);
+ 	const int subtitle_size(const SUBTITLE& subtitle);
+ 	const std::string separator(int width, const char& sep = '-');
+diff --git a/main.cpp b/main.cpp
+index 2eb6afb..5c3cafe 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -37,6 +37,7 @@ int main(int argc, char *argv[]) {
+ 			{ "classic", { .key = "c", .word = "classic", .desc = "use classic logo" }},
+ 			{ "failsafe", { .key = "f", .word = "failsafe", .desc = "use failsafe banner" }},
+ 			{ "file", { .word = "file", .desc = "read logo from file", .flag = usage_t::REQUIRED, .name = "filename" }},
++			{ "variant", { .word = "variant", .desc = "show a system variation label", .flag = usage_t::REQUIRED, .name = "text" }},
+ 			{ "list", { .word = "list", .desc = "list logo and subtext names" }},
+ 			{ "version", { .key = "v", .word = "version", .desc = "show version" }},
+ 			{ "help", { .key = "h", .word = "help", .desc = "this usage message" }}
+@@ -123,7 +124,18 @@ int main(int argc, char *argv[]) {
+ 	if ( usage["file"] )
+ 		logo_file = usage["file"].value;
+ 
+-	std::string logo(banner::logo(logo_file, props));
++	std::string variant;
++	if (usage["variant"]) {
++		variant = usage["variant"].value;
++		int width = banner::variant_width(variant);
++		if (width < 0 || width > 32) {
++			std::cerr << "error: variant must be valid printable UTF-8 no wider than 32 columns" << std::endl;
++			return 1;
++		}
++	}
++
++	bool variant_inline = false;
++	std::string logo(banner::logo(logo_file, props, variant, &variant_inline));
+ 	int logo_size = banner::logo_size(props.logo);
+ 	int subtitle_size = banner::subtitle_size(props.subtitle);
+ 	std::string os_release, os_commit;
+@@ -149,10 +161,26 @@ int main(int argc, char *argv[]) {
+ 				  std::max((int)release_text.size(), warning_size)
+ 			);
+ 
+-	std::string separator(banner::separator(line_width > 0 ? line_width : 0));
+-
+-	if ( !separator.empty())
+-		separator = " " + separator;
++	std::string separator;
++	std::string footer_separator;
++	if (!variant.empty() && !variant_inline) {
++		int art_width = banner::longest_line_width(logo);
++		if (art_width > line_width)
++			line_width = art_width;
++		int badge_width = banner::variant_width(variant) + 4;
++		int inner_width = std::max(line_width + 2, badge_width);
++		int left = (inner_width - badge_width) / 2;
++		int right = inner_width - badge_width - left;
++		separator = " " + std::string(left, '-') + " [" + variant + "] " + std::string(right, '-');
++		footer_separator = banner::separator(line_width > 0 ? line_width : 0);
++		if (!footer_separator.empty())
++			footer_separator = " " + footer_separator;
++	} else {
++		separator = banner::separator(line_width > 0 ? line_width : 0);
++		if (!separator.empty())
++			separator = " " + separator;
++		footer_separator = separator;
++	}
+ 
+ 	std::cout <<
+ 			logo << "\n" <<
+@@ -160,7 +188,7 @@ int main(int argc, char *argv[]) {
+ 			release_text << "\n" <<
+ 			( nopasswd ? ( root_pw_warning + "\n" ) : "" ) <<
+ 			( nowarning ? "" : ( warning_msg + "\n" )) <<
+-			separator << std::endl;
++			footer_separator << std::endl;
+ 
+ 	return 0;
+ }
+diff --git a/src/logo.cpp b/src/logo.cpp
+index 7f86b38..cf4914e 100644
+--- a/src/logo.cpp
++++ b/src/logo.cpp
+@@ -174,7 +174,7 @@ static std::map<SUBTITLE, std::string> subtitles = {
+ 	}
+ };
+ 
+-static std::map<LOGO, size_t> subtitle_offsets = {
++static std::map<LOGO, int> subtitle_offsets = {
+         { LOGO::NO_LOGO, 0 },
+         { LOGO::CLASSIC, 0 },
+         { LOGO::CLASSIC2, 0 },
+@@ -260,7 +260,93 @@ SUBTITLE parse_subtitle(const std::string& name) {
+ 	throw std::runtime_error("invalid subtitle name " + name + ", try using argument -list to see available subtitle names");
+ }
+ 
+-const std::string banner::logo(const std::string& filename, const BANNER& props) {
++static bool decode_utf8(const std::string& s, size_t& pos, unsigned int& cp) {
++	if (pos >= s.size())
++		return false;
++
++	unsigned char c = static_cast<unsigned char>(s[pos++]);
++	if (c < 0x80) {
++		cp = c;
++		return true;
++	}
++
++	unsigned int min_value;
++	size_t extra;
++	if ((c & 0xE0) == 0xC0) {
++		cp = c & 0x1F; extra = 1; min_value = 0x80;
++	} else if ((c & 0xF0) == 0xE0) {
++		cp = c & 0x0F; extra = 2; min_value = 0x800;
++	} else if ((c & 0xF8) == 0xF0) {
++		cp = c & 0x07; extra = 3; min_value = 0x10000;
++	} else {
++		return false;
++	}
++
++	if (pos + extra > s.size())
++		return false;
++	for (size_t i = 0; i < extra; i++) {
++		unsigned char next = static_cast<unsigned char>(s[pos++]);
++		if ((next & 0xC0) != 0x80)
++			return false;
++		cp = (cp << 6) | (next & 0x3F);
++	}
++
++	return cp >= min_value && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF);
++}
++
++static int codepoint_width(unsigned int cp) {
++	if (cp == 0x200D || (cp >= 0x0300 && cp <= 0x036F) ||
++	    (cp >= 0x1AB0 && cp <= 0x1AFF) || (cp >= 0x1DC0 && cp <= 0x1DFF) ||
++	    (cp >= 0x20D0 && cp <= 0x20FF) || (cp >= 0xFE00 && cp <= 0xFE0F) ||
++	    (cp >= 0xFE20 && cp <= 0xFE2F) || (cp >= 0xE0100 && cp <= 0xE01EF))
++		return 0;
++	if (cp >= 0x1100 && (cp <= 0x115F || cp == 0x2329 || cp == 0x232A ||
++	    (cp >= 0x2E80 && cp <= 0xA4CF && cp != 0x303F) ||
++	    (cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0xF900 && cp <= 0xFAFF) ||
++	    (cp >= 0xFE10 && cp <= 0xFE19) || (cp >= 0xFE30 && cp <= 0xFE6F) ||
++	    (cp >= 0xFF00 && cp <= 0xFF60) || (cp >= 0xFFE0 && cp <= 0xFFE6) ||
++	    (cp >= 0x1F300 && cp <= 0x1FAFF) || (cp >= 0x20000 && cp <= 0x3FFFD)))
++		return 2;
++	return 1;
++}
++
++const int banner::variant_width(const std::string& text) {
++	if (text.empty())
++		return -1;
++
++	int width = 0;
++	size_t pos = 0;
++	while (pos < text.size()) {
++		unsigned int cp;
++		if (!decode_utf8(text, pos, cp) || cp < 0x20 || (cp >= 0x7F && cp <= 0x9F))
++			return -1;
++		width += codepoint_width(cp);
++	}
++	return width > 0 ? width : -1;
++}
++
++const int banner::longest_line_width(const std::string& text) {
++	int width = 0;
++	std::stringstream ss(text);
++	std::string line;
++	while (std::getline(ss, line, '\n')) {
++		int current = 0;
++		size_t pos = 0;
++		while (pos < line.size()) {
++			unsigned int cp;
++			if (!decode_utf8(line, pos, cp))
++				return -1;
++			current += codepoint_width(cp);
++		}
++		width = std::max(width, current);
++	}
++	return width;
++}
++
++const std::string banner::logo(const std::string& filename, const BANNER& props,
++		const std::string& variant, bool* variant_inline) {
++	if (variant_inline)
++		*variant_inline = false;
+ 
+ 	if ( props.logo == LOGO::NO_LOGO && props.subtitle == SUBTITLE::NO_SUBTITLE )
+ 		return "";
+@@ -271,11 +357,26 @@ const std::string banner::logo(const std::string& filename, const BANNER& props)
+ 
+ 		std::string _s = subtitles[props.subtitle];
+ 		size_t w = longest_line(s);
+-		size_t _w = utf8len(_s) - subtitle_offsets[props.logo];
++		int offset = subtitle_offsets[props.logo];
++		int _w = static_cast<int>(utf8len(_s)) - offset;
++		bool aligned_variant = false;
++
++		if (!variant.empty() && props.subtitle != SUBTITLE::LARGE && filename.empty()) {
++			std::string tagged = _s + " [" + variant + "]";
++			int art_width = longest_line_width(s);
++			int tagged_width = longest_line_width(tagged);
++			int target_width = art_width + offset;
++			if (art_width > 0 && tagged_width >= 0 && tagged_width <= target_width) {
++				_s = std::string(target_width - tagged_width, ' ') + tagged;
++				aligned_variant = true;
++				if (variant_inline)
++					*variant_inline = true;
++			}
++		}
+ 
+-		if ( w > 0 && _w > 0 && _w < w && props.subtitle != SUBTITLE::LARGE ) {
++		if (!aligned_variant && w > 0 && _w > 0 && _w < static_cast<int>(w) && props.subtitle != SUBTITLE::LARGE) {
+ 
+-			while ( _w < w ) {
++			while (_w < static_cast<int>(w)) {
+ 				_s = " " + _s;
+ 				_w++;
+ 			}
