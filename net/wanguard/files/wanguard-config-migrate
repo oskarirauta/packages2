@@ -1,0 +1,59 @@
+#!/bin/sh
+# Add defaults for the ARP keepalive UCI section without replacing user data.
+# This is safe to run on package upgrade and repeatedly during first boot.
+
+set -eu
+
+config=wanguard
+config_file=${WANGUARD_CONFIG_FILE:-/etc/config/wanguard}
+changed=0
+
+# 0.9.0-r2 used the section name `main` for both monitor and arp_keepalive.
+# UCI requires section names to be unique within a config file. Repair only
+# that exact known collision, retaining every option and the file metadata.
+if [ -f "$config_file" ] && grep -Eq "^[[:space:]]*config[[:space:]]+arp_keepalive[[:space:]]+'main'[[:space:]]*$" "$config_file"; then
+	tmp=$(mktemp "${config_file}.XXXXXX")
+	cp -p "$config_file" "$tmp"
+	sed -E "s/^([[:space:]]*config[[:space:]]+arp_keepalive[[:space:]]+)'main'([[:space:]]*)$/\\1'keepalive'\\2/" "$config_file" > "$tmp"
+	mv -f "$tmp" "$config_file"
+	changed=1
+fi
+
+section=$(uci -q show "$config" 2>/dev/null | sed -n 's/^wanguard\.\([A-Za-z0-9_][A-Za-z0-9_]*\)=arp_keepalive$/\1/p' | sed -n '1p')
+
+if [ -z "$section" ]; then
+	if ! uci -q show "$config" 2>/dev/null | grep -q '^wanguard\.keepalive='; then
+		section=keepalive
+		uci set "$config.$section=arp_keepalive"
+	else
+		section=$(uci add "$config" arp_keepalive)
+	fi
+	changed=1
+fi
+
+set_default() {
+	option=$1
+	value=$2
+	if ! uci -q get "$config.$section.$option" >/dev/null 2>&1; then
+		uci set "$config.$section.$option=$value"
+		changed=1
+	fi
+}
+
+set_default mode disabled
+set_default interval 5
+set_default automatic_hold 1800
+set_default log_level anomalies
+set_default log_path /tmp/wanguard-arp.log
+set_default log_max_bytes 262144
+set_default slow_threshold_ms 250
+
+if [ "$changed" -eq 1 ]; then
+	uci commit "$config"
+	# Runtime package upgrades need the daemon to reread the migrated values.
+	if [ -z "${IPKG_INSTROOT:-}" ] && [ -x /etc/init.d/wanguard ]; then
+		/etc/init.d/wanguard reload >/dev/null 2>&1 || true
+	fi
+fi
+
+exit 0

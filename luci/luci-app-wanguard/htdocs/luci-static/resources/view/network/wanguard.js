@@ -124,17 +124,20 @@ return view.extend({
 		var he=h.option(form.Value,'persistent_max_events',_('Maximum persistent events')); he.datatype='range(10,5000)';
 		var hb=h.option(form.Value,'persistent_max_bytes',_('Maximum persistent file size (bytes)')); hb.datatype='range(4096,4194304)';
 		var ak=m.section(form.TypedSection,'arp_keepalive',_('ARP keepalive')); ak.anonymous=true;
+		ak.addremove=false;
 		var mode=ak.option(form.ListValue,'mode',_('Mode'));
 		mode.value('disabled',_('Disabled')); mode.value('automatic',_('Automatic')); mode.value('always',_('Always'));
 		mode.description=_('ARP confirms local gateway reachability only; it does not establish internet availability.');
-		var ai=ak.option(form.Value,'interval',_('Request interval (seconds)')); ai.datatype='range(1,3600)';
-		var ah=ak.option(form.Value,'automatic_hold',_('Automatic maintenance after outage (seconds)')); ah.datatype='range(60,86400)';
+		var ai=ak.option(form.Value,'interval',_('Request interval (seconds)')); ai.datatype='range(1,3600)'; ai.depends('mode','automatic'); ai.depends('mode','always');
+		var ah=ak.option(form.Value,'automatic_hold',_('Automatic maintenance after outage (seconds)')); ah.datatype='range(60,86400)'; ah.depends('mode','automatic');
 		var alog=ak.option(form.ListValue,'log_level',_('ARP diagnostic log level'));
 		alog.value('off',_('Off (summary only)')); alog.value('anomalies',_('Anomalies (default)')); alog.value('full',_('Full (every request)'));
-		var ap=ak.option(form.Value,'log_path',_('ARP log path'));
+		alog.depends('mode','automatic'); alog.depends('mode','always');
+		var logDependencies=[{mode:'automatic',log_level:'anomalies'},{mode:'automatic',log_level:'full'},{mode:'always',log_level:'anomalies'},{mode:'always',log_level:'full'}];
+		var ap=ak.option(form.Value,'log_path',_('ARP log path')); logDependencies.forEach(function(d){ap.depends(d);});
 		ap.description=_('The backend only accepts paths under /tmp or /var/log. The default uses RAM-backed /tmp.');
-		var ab=ak.option(form.Value,'log_max_bytes',_('ARP log size limit (bytes)')); ab.datatype='range(8192,1048576)';
-		var ast=ak.option(form.Value,'slow_threshold_ms',_('Slow ARP response threshold (ms)')); ast.datatype='range(10,10000)';
+		var ab=ak.option(form.Value,'log_max_bytes',_('ARP log size limit (bytes)')); ab.datatype='range(8192,1048576)'; logDependencies.forEach(function(d){ab.depends(d);});
+		var ast=ak.option(form.Value,'slow_threshold_ms',_('Slow ARP response threshold (ms)')); ast.datatype='range(10,10000)'; logDependencies.forEach(function(d){ast.depends(d);});
 		var current=statusPanel(data[1]);
 		var pauseDuration=E('input',{'type':'number','min':'0','max':'604800','value':'0','class':'cbi-input-text'});
 		var pauseReason=E('input',{'type':'text','maxlength':'160','value':'Planned maintenance','class':'cbi-input-text'});
@@ -149,20 +152,42 @@ return view.extend({
 		var pauseControls=E('div',{'class':'cbi-section'},[E('h3',{},_('Operational pause')),E('p',{},[_('Pause duration in seconds'),': ',pauseDuration,' ',_('0 means until manually resumed')]),E('p',{},[_('Reason'),': ',pauseReason]),E('p',{'class':'cbi-value-description'},_('The reason is recorded in the event history.')),pauseButton,resumeButton,' ',pauseMessage]);
 		function updatePauseControls(status){pauseButton.style.display=!status||status.paused?'none':'';resumeButton.style.display=status&&status.paused?'':'none';pauseButton.disabled=!status;resumeButton.disabled=!status;pauseDuration.disabled=!status||!!status.paused;pauseReason.disabled=!status||!!status.paused;pauseMessage.textContent=status?'':_('Wanguard daemon is unavailable');}
 		updatePauseControls(data[1]);
-		var eventList=E('div',{});
-		function renderEvents(events) {
-				while (eventList.firstChild) eventList.removeChild(eventList.firstChild);
-			var serialized=JSON.stringify(events,null,2);
-			eventList.appendChild(copyControl(_('Copy recent events'),function(){return serialized;}));
-			(events||[]).slice(-100).reverse().forEach(function(ev){
-				var time=ev.time?new Date(Number(ev.time)*1000).toLocaleString():_('Unknown time');
-				var detail=ev.detail||'';
-				if (detail.length > 180) detail=detail.substring(0,177)+'…';
-				var summary=[time,ev.type||_('event'),ev.diagnosis||'',detail].filter(Boolean).join(' — ');
-				var pre=E('pre',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},JSON.stringify(ev,null,2));
-				var details=E('details',{},[E('summary',{},summary),copyControl(_('Copy full event'),function(){return JSON.stringify(ev,null,2);}),pre]);
-				eventList.appendChild(details);
+		var eventList=E('div',{}), eventMode='summary', selectedEvent=null, currentEvents=[];
+		function eventSummary(ev) {
+			var time=ev.time?new Date(Number(ev.time)*1000).toLocaleString():_('Unknown time');
+			var detail=ev.detail||'';
+			if(detail.length>180) detail=detail.substring(0,177)+'…';
+			return [time,ev.type||_('event'),ev.diagnosis||'',detail].filter(Boolean).join(' — ');
+		}
+		function summaryText(events) { return events.map(eventSummary).join('\n'); }
+		function readableValue(value) { return typeof value === 'string' ? value : JSON.stringify(value, null, 2); }
+		function renderEventFields(ev) {
+			var fields=[];
+			Object.keys(ev||{}).forEach(function(key) {
+				fields.push(E('dt',{},key),E('dd',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},readableValue(ev[key])));
 			});
+			return E('dl',{'class':'wanguard-event-details'},fields);
+		}
+		function renderEvents(events) {
+			while (eventList.firstChild) eventList.removeChild(eventList.firstChild);
+			currentEvents=(events||[]).slice(-500).reverse();
+			var controls=E('div',{'class':'cbi-button-group'},[
+				E('button',{'class':'cbi-button '+(eventMode==='summary'?'cbi-button-action':'cbi-button-neutral'),'type':'button','click':function(){eventMode='summary';selectedEvent=null;renderEvents(events);}},_('Summary')),
+				' ',E('button',{'class':'cbi-button '+(eventMode==='details'?'cbi-button-action':'cbi-button-neutral'),'type':'button','click':function(){eventMode='details';selectedEvent=selectedEvent||currentEvents[0]||null;renderEvents(events);}},_('Details'))
+			]);
+			eventList.appendChild(controls);
+			eventList.appendChild(E('p',{},[copyControl(_('Copy summary'),function(){return summaryText(currentEvents);}), ' ', copyControl(_('Copy full JSON'),function(){return JSON.stringify(events||[],null,2);})]));
+			var rows=E('div',{});
+			currentEvents.forEach(function(ev) {
+				var row=E('div',{'class':'wanguard-event-row'},[E('span',{},eventSummary(ev)), ' ', E('button',{'class':'cbi-button cbi-button-link','type':'button','click':function(){eventMode='details';selectedEvent=ev;renderEvents(events);}},_('Details'))]);
+				rows.appendChild(row);
+			});
+			eventList.appendChild(rows);
+			if(eventMode==='details'&&selectedEvent) {
+				var full=JSON.stringify(selectedEvent,null,2);
+				var raw=E('details',{},[E('summary',{},_('Raw JSON')),E('pre',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},full)]);
+				eventList.appendChild(E('section',{'class':'wanguard-event-selected'},[E('h4',{},eventSummary(selectedEvent)),copyControl(_('Copy event'),function(){return full;}),renderEventFields(selectedEvent),raw]));
+			}
 		}
 		renderEvents(data[2].events||[]);
 		var history=E('div',{'class':'cbi-section'},[E('h3',{},_('Recent events (summary; expand for full evidence)')),eventList]);
@@ -171,14 +196,14 @@ return view.extend({
 			while (arpPanel.firstChild) arpPanel.removeChild(arpPanel.firstChild);
 			var a=status&&status.arp_keepalive||{};
 			var logData=log&&Array.isArray(log.records)?log.records:[];
-			var text=JSON.stringify(a,null,2), all=JSON.stringify(logData,null,2);
+			var all=JSON.stringify(logData,null,2);
+			var summary=[_('Mode/state: ')+(a.mode||'disabled')+' / '+(a.state||'unknown'),_('Active: ')+(a.active?_('yes'):_('no')),_('Gateway: ')+(a.device||'—')+' '+(a.source_ipv4||'')+' → '+(a.gateway_ipv4||''),_('Gateway MAC: ')+(a.gateway_mac||_('unknown')),_('Requests / replies / timeouts: ')+(a.requests_sent||0)+' / '+(a.responses_received||0)+' / '+(a.timeouts||0)].join('\n');
 			arpPanel.appendChild(E('h3',{},_('ARP keepalive')));
 			arpPanel.appendChild(E('p',{},[E('strong',{},_('Mode/state: ')),(a.mode||'disabled')+' / '+(a.state||'unknown'),a.active?' — '+_('actively sending requests'):'']));
 			arpPanel.appendChild(E('p',{},[E('strong',{},_('Gateway: ')),(a.device||'—')+' '+(a.source_ipv4||'')+' → '+(a.gateway_ipv4||'')+' ('+(a.gateway_mac||'MAC unknown')+')']));
 			arpPanel.appendChild(E('p',{},[E('strong',{},_('Requests / replies / timeouts: ')),(a.requests_sent||0)+' / '+(a.responses_received||0)+' / '+(a.timeouts||0)]));
 			arpPanel.appendChild(E('p',{},_('An ARP reply proves local layer-2 gateway reachability, not internet connectivity.')));
-			arpPanel.appendChild(copyControl(_('Copy ARP summary'),function(){return text;}));
-			arpPanel.appendChild(E('pre',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},text));
+			arpPanel.appendChild(copyControl(_('Copy ARP summary'),function(){return summary;}));
 			arpPanel.appendChild(E('h4',{},_('ARP keepalive log')));
 			arpPanel.appendChild(copyControl(_('Copy retained log'),function(){return all;}));
 			var download=E('button',{'class':'cbi-button cbi-button-neutral','type':'button','click':function(){var blob=new Blob([all+'\n'],{type:'application/json'});var link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='wanguard-arp-log.json';link.click();URL.revokeObjectURL(link.href);}},_('Export retained log'));
@@ -187,7 +212,8 @@ return view.extend({
 				var stamp=Number(rec.sent_at_ms||rec.time_ms||0), nearest=null, delta=300001;
 				(events||[]).forEach(function(ev){var eventStamp=Number(ev.time||0)*1000;var distance=Math.abs(eventStamp-stamp);if(stamp&&eventStamp&&distance<delta){nearest=ev;delta=distance;}});
 				var relation=nearest&&delta<=300000?_('Nearby Wanguard event: %s (%s seconds); timing correlation only, not proof of cause.').format(nearest.type||_('event'),Math.round(delta/1000)):_('No Wanguard event within five minutes.');
-				var recordDetails=E('details',{},[E('summary',{},(stamp?new Date(stamp).toLocaleString():'')+' — '+(rec.event||rec.result||'record')+' — '+(rec.device||'')+' '+(rec.gateway_ipv4||'')),E('p',{},relation),copyControl(_('Copy full ARP record'),function(){return JSON.stringify(rec,null,2);}),E('pre',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},JSON.stringify(rec,null,2))]);
+				var rawRecord=JSON.stringify(rec,null,2), fields=renderEventFields(rec);
+				var recordDetails=E('details',{},[E('summary',{},(stamp?new Date(stamp).toLocaleString():'')+' — '+(rec.event||rec.result||'record')+' — '+(rec.device||'')+' '+(rec.gateway_ipv4||'')),E('p',{},relation),copyControl(_('Copy event'),function(){return rawRecord;}),fields,E('details',{},[E('summary',{},_('Raw JSON')),E('pre',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},rawRecord)])]);
 				records.appendChild(recordDetails);
 			});
 			arpPanel.appendChild(records);

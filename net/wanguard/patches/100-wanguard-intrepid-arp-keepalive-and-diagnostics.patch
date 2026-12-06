@@ -66,7 +66,7 @@
  	option persistent_max_events '500'
  	option persistent_max_bytes '262144'
  
-+config arp_keepalive 'main'
++config arp_keepalive 'keepalive'
 +	option mode 'disabled'
 +	option interval '5'
 +	option automatic_hold '1800'
@@ -101,7 +101,7 @@
  		"\toption persistent_path ''\n"
  		"\toption persistent_max_events '500'\n"
  		"\toption persistent_max_bytes '262144'\n\n"
-+		"config arp_keepalive 'main'\n"
++		"config arp_keepalive 'keepalive'\n"
 +		"\toption mode 'disabled'\n"
 +		"\toption interval '5'\n"
 +		"\toption automatic_hold '1800'\n"
@@ -116,15 +116,15 @@
  		candidate.local_dns_server=option(p,"monitor","main","local_dns_server","127.0.0.1");
  		candidate.dns_servers=list_option(p,"monitor","main","dns_servers","1.1.1.1 8.8.8.8");
  		candidate.recover_dns=option(p,"recovery","policy","on_dns_failure","0")=="1";
-+		candidate.arp_keepalive_mode=option(p,"arp_keepalive","main","mode","disabled");
++		candidate.arp_keepalive_mode=option(p,"arp_keepalive","keepalive","mode","disabled");
 +		if(candidate.arp_keepalive_mode!="disabled" && candidate.arp_keepalive_mode!="automatic" && candidate.arp_keepalive_mode!="always") candidate.arp_keepalive_mode="disabled";
-+		candidate.arp_keepalive_interval=std::clamp<long long>(number(option(p,"arp_keepalive","main","interval","5"),5),1,3600);
-+		candidate.arp_keepalive_hold=std::clamp<long long>(number(option(p,"arp_keepalive","main","automatic_hold","1800"),1800),60,86400);
-+		candidate.arp_keepalive_log_level=option(p,"arp_keepalive","main","log_level","anomalies");
++		candidate.arp_keepalive_interval=std::clamp<long long>(number(option(p,"arp_keepalive","keepalive","interval","5"),5),1,3600);
++		candidate.arp_keepalive_hold=std::clamp<long long>(number(option(p,"arp_keepalive","keepalive","automatic_hold","1800"),1800),60,86400);
++		candidate.arp_keepalive_log_level=option(p,"arp_keepalive","keepalive","log_level","anomalies");
 +		if(candidate.arp_keepalive_log_level!="off" && candidate.arp_keepalive_log_level!="anomalies" && candidate.arp_keepalive_log_level!="full") candidate.arp_keepalive_log_level="anomalies";
-+		candidate.arp_keepalive_log_path=option(p,"arp_keepalive","main","log_path","/tmp/wanguard-arp.log");
-+		candidate.arp_keepalive_log_bytes=std::clamp<long long>(number(option(p,"arp_keepalive","main","log_max_bytes","262144"),262144),8192,1048576);
-+		candidate.arp_keepalive_slow_ms=std::clamp<long long>(number(option(p,"arp_keepalive","main","slow_threshold_ms","250"),250),10,10000);
++		candidate.arp_keepalive_log_path=option(p,"arp_keepalive","keepalive","log_path","/tmp/wanguard-arp.log");
++		candidate.arp_keepalive_log_bytes=std::clamp<long long>(number(option(p,"arp_keepalive","keepalive","log_max_bytes","262144"),262144),8192,1048576);
++		candidate.arp_keepalive_slow_ms=std::clamp<long long>(number(option(p,"arp_keepalive","keepalive","slow_threshold_ms","250"),250),10,10000);
  	} catch(const std::exception& e) {
  		error=e.what();
  		logger::warning << "Cannot load UCI config: " << error << std::endl;
