@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wanguard
 PKG_VERSION:=0.9.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard/releases/download/$(PKG_VERSION)
@@ -32,7 +32,7 @@ define Package/wanguard/conffiles
 endef
 
 define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) CXX="$(TARGET_CXX)" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS)" wanguardd
+	$(MAKE) -C $(PKG_BUILD_DIR) CXX="$(TARGET_CXX)" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -pthread -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS) -pthread" wanguardd
 endef
 
 define Package/wanguard/install

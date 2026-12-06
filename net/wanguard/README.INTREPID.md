@@ -1,0 +1,86 @@
+# INTREPID Wanguard extensions
+
+This package carries two INTREPID-specific diagnostics improvements on top of
+Wanguard 0.9.0. They are intentionally optional and do not change WAN recovery
+policy.
+
+## ARP keepalive
+
+`/etc/config/wanguard` now has an `arp_keepalive` section. `mode` defaults to
+`disabled`; `automatic` enables it only after a conclusive
+`gateway_unreachable` diagnosis, and `always` keeps it active whenever the
+configured WAN has an Ethernet IPv4 default gateway. Automatic mode holds the
+mechanism for 1800 seconds after the most recent qualifying outage by default;
+new qualifying outages extend that deadline. PPP and other non-Ethernet WANs
+are reported as not applicable.
+
+The daemon sends ordinary Ethernet/IPv4 ARP requests on the netifd layer-3
+device, using its configured IPv4 and hardware address. A known neighbor MAC
+is used for unicast; otherwise the request is broadcast. It does not send
+gratuitous ARP, alter routes or the kernel neighbor table, restart interfaces,
+or renew DHCP. ARP replies demonstrate only local gateway L2 reachability and
+never by themselves classify internet service as available.
+
+The service already runs as root, so AF_PACKET uses its existing privilege
+model; no additional package or capability grant is introduced. Logging is
+written asynchronously by a bounded worker queue, keeping file operations out
+of the probe/event loop. The queue is capped at 256 records and 1 MiB. File
+rotation retains the current and one previous segment, each bounded so their
+combined configured size is at most 1 MiB. The default path is
+`/tmp/wanguard-arp.log` (RAM-backed on INTREPID); allowed configured paths are
+under `/tmp` or `/var/log`. The default log level is `anomalies`; `off` retains
+only in-memory counters, while `full` records each completed request including
+timeout/error outcomes. Queue overflow is counted in `status.arp_keepalive`.
+The LuCI ARP tab displays counters and incidents and offers copy/export of the
+retained records. The returned history is bounded by the configured log cap.
+
+Example settings (keep disabled unless explicitly wanted):
+
+```uci
+config arp_keepalive 'main'
+        option mode 'automatic'
+        option interval '5'
+        option automatic_hold '1800'
+        option log_level 'anomalies'
+        option log_path '/tmp/wanguard-arp.log'
+        option log_max_bytes '262144'
+        option slow_threshold_ms '250'
+```
+
+`interval` accepts 1–3600 seconds. `automatic_hold` accepts 60–86400 seconds.
+The ARP diagnostic log level is independent of the general Recent events
+history; successful probes are not added to that general event stream.
+
+## Incident periodicity and LuCI history
+
+Periodicity now uses one sample for the start of each contiguous, conclusive
+diagnostic connectivity outage. Repeated failed checks, lifecycle threshold
+events, diagnosis-change notifications and heartbeats do not create extra
+samples. Inconclusive checks do not split an outage; a conclusive healthy
+sample ends it. The summary reports interval outliers separately. The observed
+seven-event regression sequence (337, 335, 333, 293, 333 and 334 seconds)
+produces seven events, six intervals and flags the 293-second interval.
+
+The LuCI page provides copy controls for current diagnosis/evidence,
+periodicity, coverage, recent events and each expanded full event. Recent
+history is summarized by default, while the original JSON remains available in
+each expandable record and through the existing history RPC. Clipboard API is
+used when available, with a textarea/`execCommand` fallback for local HTTP.
+Copy operations report success or failure.
+
+## Validation
+
+Fixture tests: `make test` from the Wanguard source tree. The dedicated ARP
+network test creates and removes a uniquely named local veth pair and must be
+run as root:
+
+```sh
+make objs/arp-keepalive-test
+sudo sh tests/arp_keepalive-net.sh objs/arp-keepalive-test
+```
+
+The veth test exercises a unicast request/reply, a nonresponsive gateway and
+timeout, gateway target change, link loss, and Disabled/Automatic/Always mode
+transitions. It does not touch physical interfaces or test an operator WAN.
+The LuCI JavaScript is syntax-checked with Node; full browser/runtime behavior
+requires the separate INTREPID test VM.
