@@ -1,7 +1,7 @@
 {
   "luci-app-wanguard": {
     "description": "Grant access to Wanguard status and configuration",
-    "read": { "ubus": { "wanguard": [ "status", "history" ] }, "uci": [ "wanguard" ] },
+    "read": { "ubus": { "wanguard": [ "status", "history", "arp_log" ] }, "uci": [ "wanguard" ] },
     "write": { "ubus": { "wanguard": [ "reload", "pause", "resume" ] }, "uci": [ "wanguard" ] }
   }
 }
