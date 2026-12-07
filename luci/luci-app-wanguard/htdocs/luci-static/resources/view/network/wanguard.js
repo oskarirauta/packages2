@@ -48,7 +48,10 @@ function copyControl(label, getText) {
 }
 
 function durationText(seconds) {
-	seconds = Math.max(0, Number(seconds) || 0);
+	if (seconds === null || seconds === undefined || seconds === '') return _('Unknown');
+	seconds = Number(seconds);
+	if (!Number.isFinite(seconds)) return _('Unknown');
+	seconds = Math.max(0, seconds);
 	if (seconds < 60) return seconds.toFixed(seconds % 1 ? 1 : 0) + ' s';
 	seconds = Math.floor(seconds);
 	var days = Math.floor(seconds / 86400); seconds %= 86400;
@@ -63,6 +66,7 @@ function durationText(seconds) {
 }
 
 function percentText(value) {
+	if (value === null || value === undefined || value === '') return _('Unknown');
 	value = Number(value);
 	if (!Number.isFinite(value)) return _('Unknown');
 	if (value < 100 && value >= 99.95) return '>99.9%';
@@ -80,6 +84,7 @@ function rateText(bitsPerSecond) {
 }
 
 function rttText(milliseconds) {
+	if (milliseconds === null || milliseconds === undefined || milliseconds === '') return _('Unknown');
 	var n = Number(milliseconds);
 	if (!Number.isFinite(n)) return _('Unknown');
 	return (Number.isInteger(n) ? String(n) : n.toFixed(2)) + ' ms';
@@ -109,6 +114,18 @@ function humanValue(value) {
 	if (typeof value === 'boolean') return value ? _('Yes') : _('No');
 	if (Array.isArray(value)) return value.length ? _('%d items').format(value.length) : _('None');
 	if (typeof value === 'object') return _('Structured details are available through Copy JSON.');
+	if (typeof value === 'string' && value.indexOf('=') >= 0) {
+		var parts = value.split(/;\s*/).map(function(part) {
+			var pair = part.match(/^([a-z0-9_]+)=(.*)$/i);
+			if (!pair) return part.trim();
+			var key = pair[1], val = pair[2];
+			if (key === 'started_at' && /^\d+$/.test(val)) return _('Started: %s').format(localTime(Number(val) * 1000));
+			if (key === 'startup_grace_seconds' && /^\d+$/.test(val)) return _('Startup grace period: %s').format(durationText(Number(val)));
+			var labels = { duration_seconds: _('Duration'), reason: _('Reason'), outage_interrupted: _('Outage interrupted') };
+			return (labels[key] || key.replace(/_/g, ' ')) + ': ' + val;
+		});
+		return parts.filter(Boolean).join(' · ');
+	}
 	if (typeof value === 'string' && /^[\[{]/.test(value.trim())) {
 		try {
 			var parsed = JSON.parse(value);
@@ -121,10 +138,29 @@ function humanValue(value) {
 function eventLabel(type, reason) {
 	var labels = {
 		diagnostic_outage_started: _('Confirmed connectivity outage'),
+		diagnostic_outage_recovered: _('Connection recovered'),
+		outage_started: _('Outage response started'),
+		outage_recovered: _('Outage response completed'),
 		connectivity_lost: _('Connectivity loss threshold reached'),
 		connectivity_restored: _('Connection restored'),
 		connectivity_established: _('Connectivity established'),
 		monitor_started: _('Monitor started'),
+		monitor_stopping: _('Monitor stopping'),
+		monitor_pause_started: _('Monitoring paused'),
+		monitor_pause_ended: _('Monitoring resumed'),
+		monitor_configuration_reloaded: _('Configuration reloaded'),
+		monitor_configuration_reload_failed: _('Configuration reload failed'),
+		probe_worker_failed: _('Measurement worker error'),
+		recovery_started: _('Recovery action started'),
+		recovery_verified: _('Recovery verified'),
+		recovery_failed: _('Recovery action failed'),
+		recovery_verification_failed: _('Recovery verification failed'),
+		recovery_verification_timeout: _('Recovery verification timed out'),
+		recovery_down_unconfirmed: _('WAN shutdown was not confirmed'),
+		recovery_up_unconfirmed: _('WAN startup was not confirmed'),
+		recovery_interface_up_requested: _('WAN startup requested'),
+		reboot_blocked: _('Reboot action blocked'),
+		reboot_requested: _('Router reboot requested'),
 		diagnosis_changed: _('Connection diagnosis changed'),
 		monitor_starting: _('Monitoring started'),
 		monitoring_session_started: _('New monitoring session started'),
@@ -179,7 +215,7 @@ function diagnosisLabel(value) {
 	return diagnoses[value] || String(value || _('Unknown')).replace(/_/g, ' ');
 }
 
-function statusPanel(status, eventHistory) {
+function statusPanel(status, eventHistory, pauseControls) {
 	if (!status)
 		return E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Connection overview')),
@@ -210,6 +246,7 @@ function statusPanel(status, eventHistory) {
 	var checkInSession=!status.monitoring_session||lastCheckMs>=Number(status.monitoring_session.started_at_ms||0);
 	var currentTime = !status.last_check_available ? _('No completed measurement') : !checkInSession ? _('Previous session · %s').format(localTime(lastCheckMs)) : localTime(lastCheckMs);
 	var fresh = status.last_check_available && checkInSession && !status.checks_stale;
+	var connectionText = status.paused ? _('Last measured: %s').format(diagnosisLabel(state)) : diagnosisLabel(state);
 	var periodicityText = selectedPeriodicity.status === 'possible_periodic_spacing' ? _('Possible repeating pattern: about %s between outages (%s variation), based on %d comparable intervals. This is preliminary and does not establish cause.').format(durationText(selectedPeriodicity.mean_seconds), percentText(selectedPeriodicity.variation_percent), selectedPeriodicity.interval_count || 0) :
 		selectedPeriodicity.status === 'confirmed_regular_spacing' ? _('A repeating interval is supported by %d events: about %s, with %s variation. Timing does not establish cause.').format(selectedPeriodicity.event_count || 0, durationText(selectedPeriodicity.mean_seconds), percentText(selectedPeriodicity.variation_percent)) :
 		selectedPeriodicity.status === 'preliminary_irregular_spacing' ? _('Three or more comparable outages are available, but their intervals are irregular so far.') :
@@ -218,29 +255,25 @@ function statusPanel(status, eventHistory) {
 		_('Not enough comparable intervals for a preliminary estimate (%d / 2 intervals; %d excluded).').format(selectedPeriodicity.interval_count || 0, selectedPeriodicity.excluded_interval_count || 0);
 
 	var selectedOutages = Number(selected.confirmed_outages || 0);
-	function kpi(title, value, note) {
-		return E('div', { 'class': 'wanguard-kpi' }, [E('div', { 'class': 'wanguard-kpi-title' }, title),
-			E('div', { 'class': 'wanguard-kpi-value' }, value), note ? E('div', { 'class': 'wanguard-kpi-note' }, note) : null]);
-	}
 	var metrics = selectedHasMeasurements ? E('div', { 'class': 'wanguard-kpi-grid' }, [
-		kpi(_('Availability'), percentText(selected.connectivity_availability_percent)),
-		kpi(_('Confirmed outages'), selected.confirmed_outages == null ? _('Unknown') : String(selected.confirmed_outages), selected.active_outage ? _('One outage is active') : null),
-		kpi(_('Monitoring duration'), durationText(selected.actual_tracking_seconds)),
-		kpi(_('Measurement coverage'), percentText(selected.measurement_coverage_percent)),
-		kpi(_('Measured time'), durationText(selected.known_state_seconds)),
-		kpi(_('Total downtime'), selected.confirmed_downtime_seconds == null ? _('Unknown') : durationText(selected.confirmed_downtime_seconds))
+		wanguardUI.kpi(_('Availability'), percentText(selected.connectivity_availability_percent)),
+		wanguardUI.kpi(_('Confirmed outages'), selected.confirmed_outages == null ? _('Unknown') : String(selected.confirmed_outages), selected.active_outage ? _('One outage is active') : null),
+		wanguardUI.kpi(_('Total downtime'), selected.confirmed_downtime_seconds == null ? _('Unknown') : durationText(selected.confirmed_downtime_seconds)),
+		wanguardUI.kpi(_('Monitoring duration'), durationText(selected.actual_tracking_seconds)),
+		wanguardUI.kpi(_('Measurement coverage'), percentText(selected.measurement_coverage_percent)),
+		wanguardUI.kpi(_('Measured time'), durationText(selected.known_state_seconds))
 	]) : E('p', { 'class': 'cbi-value-description' }, _('No measurements are available for this period yet.'));
 	var overview = E('section', { 'class': 'cbi-section' }, [
 		E('h3', {}, _('Connection overview')),
 		E('div', { 'class': status.connectivity_lost ? 'alert-message wanguard-connection-state' : state === 'healthy' ? 'wanguard-connection-state wanguard-state-good' : 'wanguard-connection-state wanguard-state-warning', 'role': 'status' }, [
-			E('strong', {}, _('Connection: ')), diagnosisLabel(state)
+			wanguardUI.stateBadge(connectionText, status.paused ? 'paused' : status.connectivity_lost ? 'offline' : state)
 		]),
 		E('div', { 'class': 'wanguard-status-meta' }, [
-			E('div', {}, [E('span', { 'class': 'wanguard-meta-label' }, _('Monitoring')), E('strong', {}, status.paused ? _('Paused') : status.monitor_enabled ? _('Running') : _('Disabled'))]),
+			E('div', {}, [E('span', { 'class': 'wanguard-meta-label' }, _('Monitoring')), wanguardUI.stateBadge(status.paused ? _('Paused') : status.monitor_enabled ? _('Running') : _('Disabled'), status.paused ? 'paused' : status.monitor_enabled ? 'running' : 'disabled')]),
 			E('div', {}, [E('span', { 'class': 'wanguard-meta-label' }, _('Latest check')), E('strong', {}, fresh ? currentTime : _('Stale · %s').format(currentTime))])
 		]),
 		E('div', { 'class': 'cbi-value' }, [E('label', { 'class': 'cbi-value-title' }, _('Summary period')), E('div', { 'class': 'cbi-value-field' }, [
-			(function() { var select = E('select', { 'change': function(ev) { selectedWindow = ev.target.value; var root = ev.target.closest('.wanguard-status-root'); if (root) root.replaceWith(statusPanel(status, eventHistory)); } }, ['1h','12h','24h','7d','session','all'].map(function(key) {
+			(function() { var select = E('select', { 'change': function(ev) { selectedWindow = ev.target.value; if (refreshWanguardView) refreshWanguardView(); } }, ['1h','12h','24h','7d','session','all'].map(function(key) {
 				return E('option', { 'value': key }, key === 'all' ? _('All available history') : key === 'session' ? _('Current session') : key);
 			})); select.value = selectedWindow; return select; })()
 		])]),
@@ -252,8 +285,8 @@ function statusPanel(status, eventHistory) {
 		metrics,
 		outages.active_outage ? E('p', { 'class': 'alert-message' }, _('Active outage: %s so far').format(durationText(outages.active_duration_seconds))) : null,
 		selectedHasMeasurements && selected.confirmed_outages === 0 ? E('p', { 'class': 'cbi-value-description' }, _('No confirmed outages were recorded in this period.')) : null,
-		E('div', { 'class': 'wanguard-arp-overview' }, [E('div', {}, [E('h4', {}, _('ARP keepalive')), E('strong', {}, arp.active ? _('Active') : arp.state || _('Inactive'))]),
-			E('div', {}, [_('Mode: '), arp.configured_mode || arp.mode || _('Unknown'), ' · ', _('%d request(s) per cycle').format(arp.requests_per_cycle || 1)]),
+		E('div', { 'class': 'wanguard-arp-overview' }, [E('div', {}, [E('h4', {}, _('ARP keepalive')), wanguardUI.stateBadge(arp.active ? _('Active') : arp.state || _('Inactive'), arp.active ? 'active' : arp.state || 'inactive')]),
+			E('div', {}, [_('Mode: '), arp.configured_mode || arp.mode || _('Unknown'), ' · ', wanguardUI.requestCount(arp.requests_per_cycle || 1), ' ', _('per cycle')]),
 			E('p', { 'class': 'cbi-value-description' }, arp.active ? (arp.activation_reason || _('Keepalive is active.')) : (arp.reason || _('No active keepalive.')))]),
 		copyControl(_('Copy summary'), function() { return [
 			'Wanguard connection summary',
@@ -272,7 +305,7 @@ function statusPanel(status, eventHistory) {
 			'Reason: ' + (arp.active ? (arp.activation_reason || 'unknown') : (arp.reason || 'none'))
 		].join('\n'); }), ' ',
 		copyControl(_('Copy JSON'), function() { return JSON.stringify({ status: status, statistics_windows: windows, events: eventHistory || [] }, null, 2); }),
-		E('details', { 'class': 'wanguard-history-controls' }, [
+			E('details', { 'class': 'wanguard-history-controls' }, [
 			E('summary', {}, _('Monitoring history management')),
 			E('div', {}, [
 			E('p', {}, _('Start new session keeps previous history and begins a separate session view. Reset all deletes Wanguard history and keeps its configuration and current keepalive activity.')),
@@ -466,48 +499,106 @@ function statusPanel(status, eventHistory) {
 		copyControl(_('Copy outage history'), function() { return incidents.map(function(i) { return [localTime(i.started_at_ms), i.recovered ? localTime(i.ended_at_ms) : _('active'), durationText(i.observed_duration_seconds), i.diagnosis || _('unknown')].join(' — '); }).join('\n'); }), ' ',
 		copyControl(_('Copy JSON'), function() { return JSON.stringify(incidents, null, 2); })
 	]);
+	var historyControls = overview.querySelector('.wanguard-history-controls');
+	if (historyControls)
+		historyControls.parentNode.removeChild(historyControls);
+	var resumeNow = status.paused ? E('div', { 'class': 'wanguard-resume-now' }, [
+		E('div', {}, [E('strong', {}, _('Monitoring paused')), status.pause_reason ? E('span', {}, ' · ' + status.pause_reason) : null]),
+		status.pause_started_at ? E('div', {}, [_('Paused since: '), localTime(Number(status.pause_started_at) * 1000)]) : null,
+		status.pause_duration_seconds ? E('div', {}, [_('Remaining: '), durationText(status.pause_remaining_seconds)]) : E('div', {}, _('Resume is manual')),
+		E('button', { 'class': 'cbi-button cbi-button-positive', 'type': 'button', 'click': function() {
+			callResume('Resumed from Status').then(function(r) { if (r && r.ok && refreshWanguardView) refreshWanguardView(); });
+		} }, _('Resume monitoring'))
+	]) : null;
+	var monitoringControls = E('details', { 'class': 'wanguard-monitor-controls' }, [
+		E('summary', {}, _('Monitoring controls')),
+		resumeNow,
+		pauseControls,
+		historyControls
+	]);
 
-	return E('div', { 'class': 'cbi-section wanguard-status-root' }, [E('style', {}, '.wanguard-status-root .wanguard-table th,.wanguard-status-root .wanguard-table td{text-align:left}.wanguard-status-root .wanguard-table th{white-space:nowrap}.wanguard-status-root .wanguard-connection-state{font-size:1.25em;margin:.4em 0}.wanguard-state-good{border-left:3px solid var(--success-color,#218838);padding-left:.6em}.wanguard-state-warning{border-left:3px solid var(--warning-color,#c69500);padding-left:.6em}.wanguard-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.65em;max-width:760px;margin:1em 0}.wanguard-kpi{padding:.65em .8em;border:1px solid var(--border-color,#ccc);border-radius:.25em;background:var(--background-color-body,transparent)}.wanguard-kpi-title,.wanguard-meta-label{display:block;font-size:.86em;opacity:.78}.wanguard-kpi-value{font-size:1.5em;font-weight:600;line-height:1.35}.wanguard-kpi-note{font-size:.82em;opacity:.8}.wanguard-status-meta,.wanguard-period-context{display:flex;flex-wrap:wrap;gap:1.5em;margin:.6em 0}.wanguard-status-meta>div,.wanguard-period-context>div{min-width:145px}.wanguard-arp-overview{max-width:760px;border-top:1px solid var(--border-color,#ccc);padding:.7em 0;margin-top:.7em}.wanguard-arp-overview>div:first-child{display:flex;justify-content:space-between;align-items:center}.wanguard-arp-overview h4{margin:.2em 0}.wanguard-history-controls{margin-top:1em;padding-top:.7em;border-top:1px solid var(--border-color,#ccc)}.wanguard-history-controls>div{padding:.5em 0}.wanguard-event-row summary{cursor:pointer}.wanguard-arp-event{margin:.4em 0;padding:.4em;border-left:2px solid var(--border-color,#ccc)}@media(max-width:600px){.wanguard-status-root .wanguard-table th{white-space:normal}.wanguard-status-root .wanguard-table{display:block;overflow-x:auto}.wanguard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}'), overview, analysis, outageDetails, diagnostics]);
+	return E('div', { 'class': 'cbi-section wanguard-status-root wanguard-ui' }, [E('style', {}, wanguardUI.styles()), overview, analysis, outageDetails, diagnostics, monitoringControls]);
 }
 
 return view.extend({
 	load: function() { return Promise.all([uci.load('wanguard'), safeCall(callStatus, null), safeCall(callHistory, { events: [] }), safeCall(callArpLog, { records: [] })]); },
 	render: function(data) {
 		var m = new form.Map('wanguard', _('WAN connection monitor'));
-		var s = m.section(form.TypedSection, 'monitor', _('Monitoring'));
+		var s = m.section(form.TypedSection, 'monitor', _('Settings'));
 		s.anonymous = true;
-		[['enabled',_('Enabled'),form.Flag],['interface',_('Logical WAN interface'),form.Value],['startup_grace',_('Soft start grace period (seconds)'),form.Value],['interval',_('Check interval (seconds)'),form.Value],['failure_threshold',_('Failures to confirm outage'),form.Value],['recovery_threshold',_('Successes to confirm recovery'),form.Value],['timeout',_('Probe timeout (seconds)'),form.Value],['ping_targets',_('Independent ping targets'),form.DynamicList],['dns_name',_('DNS test name'),form.Value],['local_dns_server',_('Local DNS server'),form.Value],['dns_servers',_('External DNS servers'),form.DynamicList]].forEach(function(x) { var o=s.option(x[2],x[0],x[1]); if (x[0] === 'interval') o.datatype='range(2,3600)'; else if (x[0] === 'startup_grace') o.datatype='range(0,1800)'; else if (x[0] === 'timeout') o.datatype='range(1,30)'; else if (['failure_threshold','recovery_threshold'].indexOf(x[0]) >= 0) o.datatype='range(1,20)'; else if (['ping_targets','dns_servers'].indexOf(x[0]) >= 0) o.datatype='ip4addr'; });
-		var r=m.section(form.TypedSection,'recovery',_('Recovery policy')); r.anonymous=true;
-		var a=r.option(form.ListValue,'action',_('Action')); a.value('none',_('Monitor only')); a.value('ifdown_ifup',_('Restart WAN interface')); a.value('reboot',_('Reboot router'));
-		r.option(form.Flag,'on_dns_failure',_('Allow recovery actions for DNS-only failures'));
-		[['minimum_outage',_('Minimum outage before action'),30,86400],['max_attempts',_('Maximum attempts per outage'),0,10],['cooldown',_('Cooldown between actions'),60,86400],['verification_timeout',_('Recovery verification timeout (seconds)'),30,900]].forEach(function(x){var o=r.option(form.Value,x[0],x[1]);o.datatype='range('+x[2]+','+x[3]+')';});
-		var al=m.section(form.TypedSection,'alert',_('Local alert')); al.anonymous=true; al.option(form.Flag,'pcspeaker',_('Use PC speaker when WAN outage is confirmed'));
-		var h=m.section(form.TypedSection,'history',_('Event history')); h.anonymous=true;
-		h.option(form.Value,'max_events',_('In-memory events per session')).datatype='range(10,1000)';
-		var hp=h.option(form.Value,'persistent_path',_('Persistent event file path'));
-		hp.description=_('Leave empty to keep history in memory only. Use an existing directory on RAM storage or persistent storage.');
-		var he=h.option(form.Value,'persistent_max_events',_('Maximum persistent events')); he.datatype='range(10,5000)';
-		var hb=h.option(form.Value,'persistent_max_bytes',_('Maximum persistent file size (bytes)')); hb.datatype='range(4096,4194304)';
-		var ak=m.section(form.TypedSection,'arp_keepalive',_('ARP keepalive')); ak.anonymous=true;
-		ak.addremove=false;
-		var mode=ak.option(form.ListValue,'mode',_('Mode'));
+		s.addremove = false;
+		s.tab('monitoring', _('Monitoring'));
+		s.tab('recovery', _('Recovery'));
+		s.tab('history', _('History'));
+		s.tab('arp', _('ARP keepalive'));
+		function targeted(option, section, name) {
+			option.uciconfig = 'wanguard';
+			option.ucisection = section;
+			if (name) option.ucioption = name;
+			return option;
+		}
+		function add(tab, type, option, title, section, description) {
+			var field = s.taboption(tab, type, option, title);
+			if (section && section !== 'main') targeted(field, section);
+			if (description) field.description = description;
+			return field;
+		}
+		add('monitoring', form.Flag, 'enabled', _('Enable monitoring'));
+		add('monitoring', form.Value, 'interface', _('Logical WAN interface'));
+		[
+			['startup_grace',_('Soft start grace period (seconds)'),0,1800],
+			['interval',_('Check interval (seconds)'),2,3600],
+			['failure_threshold',_('Failures to confirm outage'),1,20],
+			['recovery_threshold',_('Successes to confirm recovery'),1,20],
+			['timeout',_('Probe timeout (seconds)'),1,30]
+		].forEach(function(x) {
+			var o=add('monitoring',form.Value,x[0],x[1]);
+			o.datatype='range('+x[2]+','+x[3]+')';
+			if (x[0].indexOf('seconds') >= 0 || ['startup_grace','interval','timeout'].indexOf(x[0]) >= 0)
+				o.description=_('Stored in seconds. Example: 1800 s = 30 min.');
+		});
+		add('monitoring',form.DynamicList,'ping_targets',_('Independent ping targets')).datatype='ip4addr';
+		add('monitoring',form.Value,'dns_name',_('DNS test name'));
+		add('monitoring',form.Value,'local_dns_server',_('Local DNS server'));
+		add('monitoring',form.DynamicList,'dns_servers',_('External DNS servers')).datatype='ip4addr';
+		var action=add('recovery',form.ListValue,'action',_('Recovery action'),'policy');
+		action.value('none',_('Monitor only')); action.value('ifdown_ifup',_('Restart WAN interface')); action.value('reboot',_('Reboot router'));
+		var recoveryValues=[
+			['minimum_outage',_('Minimum outage before action (seconds)'),30,86400],
+			['max_attempts',_('Maximum attempts per outage'),0,10],
+			['cooldown',_('Cooldown between actions (seconds)'),60,86400],
+			['verification_timeout',_('Recovery verification timeout (seconds)'),30,900]
+		];
+		recoveryValues.forEach(function(x){var o=add('recovery',form.Value,x[0],x[1],'policy');o.datatype='range('+x[2]+','+x[3]+')';if(x[0]!=='max_attempts')o.description=_('Stored in seconds. Example: 1800 s = 30 min.');o.retain=true;o.depends('action','ifdown_ifup');o.depends('action','reboot');});
+		var dnsRecovery=add('recovery',form.Flag,'on_dns_failure',_('Allow recovery actions for DNS-only failures'),'policy'); dnsRecovery.retain=true; dnsRecovery.depends('action','ifdown_ifup'); dnsRecovery.depends('action','reboot');
+		var speaker=add('recovery',form.Flag,'_pcspeaker',_('Use PC speaker when WAN outage is confirmed'),'local');
+		speaker.ucioption='pcspeaker';
+		var maxEvents=add('history',form.Value,'max_events',_('In-memory events per session'),'limits'); maxEvents.datatype='range(10,1000)';
+		var persistentPath=add('history',form.Value,'persistent_path',_('Persistent event file path'),'limits');
+		persistentPath.description=_('Leave empty for memory-only history. The directory must already exist and be writable.');
+		var persistentEvents=add('history',form.Value,'persistent_max_events',_('Maximum persistent events'),'limits'); persistentEvents.datatype='range(10,5000)';
+		var persistentBytes=add('history',form.Value,'persistent_max_bytes',_('Maximum persistent file size (bytes)'),'limits');
+		persistentBytes.datatype='range(4096,4194304)'; persistentBytes.description=_('262144 B equals 256 KiB.');
+		var mode=add('arp',form.ListValue,'mode',_('Mode'),'keepalive');
 		mode.value('disabled',_('Disabled')); mode.value('automatic',_('Automatic')); mode.value('always',_('Always'));
 		mode.description=_('ARP confirms local gateway reachability only; it does not establish internet availability.');
-		var ai=ak.option(form.Value,'interval',_('Request interval (seconds)')); ai.datatype='range(1,3600)'; ai.depends('mode','automatic'); ai.depends('mode','always');
-		var arc=ak.option(form.ListValue,'requests_per_cycle',_('Requests per cycle'));
-		[1,2,3,4,5].forEach(function(n){arc.value(String(n),String(n));});
-		arc.default='1'; arc.description=_('Number of ARP requests sent during each keepalive cycle. Default: 1.');
-		arc.depends('mode','automatic'); arc.depends('mode','always');
-		var ah=ak.option(form.Value,'automatic_hold',_('Automatic maintenance after outage (seconds)')); ah.datatype='range(60,86400)'; ah.depends('mode','automatic');
-		var alog=ak.option(form.ListValue,'log_level',_('ARP diagnostic log level'));
-		alog.value('off',_('Off (summary only)')); alog.value('anomalies',_('Anomalies (default)')); alog.value('full',_('Full (every request)'));
-		alog.depends('mode','automatic'); alog.depends('mode','always');
+		var interval=add('arp',form.Value,'interval',_('Request interval (seconds)'),'keepalive'); interval.datatype='range(1,3600)'; interval.description=_('Stored in seconds; 1 means one keepalive cycle per second.');
+		interval.retain=true; interval.depends('mode','automatic'); interval.depends('mode','always');
+		var requests=add('arp',form.ListValue,'requests_per_cycle',_('Requests per cycle'),'keepalive');
+		[1,2,3,4,5].forEach(function(n){requests.value(String(n),String(n));}); requests.default='1';
+		requests.description=_('Number of ARP requests sent during each keepalive cycle. Default: 1.');
+		requests.retain=true; requests.depends('mode','automatic'); requests.depends('mode','always');
+		var hold=add('arp',form.Value,'automatic_hold',_('Automatic maintenance after outage (seconds)'),'keepalive'); hold.datatype='range(60,86400)'; hold.description=_('Stored in seconds. Example: 1800 s = 30 min.'); hold.retain=true; hold.depends('mode','automatic');
+		var logLevel=add('arp',form.ListValue,'log_level',_('ARP diagnostic log level'),'keepalive');
+		logLevel.value('off',_('Off (summary only)')); logLevel.value('anomalies',_('Anomalies (default)')); logLevel.value('full',_('Full (every request)'));
+		logLevel.retain=true; logLevel.depends('mode','automatic'); logLevel.depends('mode','always');
 		var logDependencies=[{mode:'automatic',log_level:'anomalies'},{mode:'automatic',log_level:'full'},{mode:'always',log_level:'anomalies'},{mode:'always',log_level:'full'}];
-		var ap=ak.option(form.Value,'log_path',_('ARP log path')); logDependencies.forEach(function(d){ap.depends(d);});
-		ap.description=_('The backend only accepts paths under /tmp or /var/log. The default uses RAM-backed /tmp.');
-		var ab=ak.option(form.Value,'log_max_bytes',_('ARP log size limit (bytes)')); ab.datatype='range(8192,1048576)'; logDependencies.forEach(function(d){ab.depends(d);});
-		var ast=ak.option(form.Value,'slow_threshold_ms',_('Slow ARP response threshold (ms)')); ast.datatype='range(10,10000)'; logDependencies.forEach(function(d){ast.depends(d);});
-		var current=statusPanel(data[1],data[2].events||[]);
+		var logPath=add('arp',form.Value,'log_path',_('ARP log path'),'keepalive'); logPath.retain=true; logDependencies.forEach(function(d){logPath.depends(d);});
+		logPath.description=_('The backend accepts paths under /tmp or /var/log. The default uses RAM-backed /tmp.');
+		var logLimit=add('arp',form.Value,'log_max_bytes',_('ARP log size limit (bytes)'),'keepalive'); logLimit.datatype='range(8192,1048576)'; logLimit.retain=true; logDependencies.forEach(function(d){logLimit.depends(d);});
+		logLimit.description=_('262144 B equals 256 KiB.');
+		var slow=add('arp',form.Value,'slow_threshold_ms',_('Slow ARP response threshold (ms)'),'keepalive'); slow.datatype='range(10,10000)'; slow.retain=true; logDependencies.forEach(function(d){slow.depends(d);});
+		var current;
 		var pauseDuration=E('input',{'type':'number','min':'0','max':'604800','value':'0','class':'cbi-input-text'});
 		var pauseReason=E('input',{'type':'text','maxlength':'160','value':'Planned maintenance','class':'cbi-input-text'});
 		var pauseMessage=E('span',{},'');
@@ -521,7 +612,8 @@ return view.extend({
 		var pauseControls=E('div',{'class':'cbi-section'},[E('h3',{},_('Operational pause')),E('p',{},[_('Pause duration in seconds'),': ',pauseDuration,' ',_('0 means until manually resumed')]),E('p',{},[_('Reason'),': ',pauseReason]),E('p',{'class':'cbi-value-description'},_('The reason is recorded in the event history.')),pauseButton,resumeButton,' ',pauseMessage]);
 		function updatePauseControls(status){pauseButton.style.display=!status||status.paused?'none':'';resumeButton.style.display=status&&status.paused?'':'none';pauseButton.disabled=!status;resumeButton.disabled=!status;pauseDuration.disabled=!status||!!status.paused;pauseReason.disabled=!status||!!status.paused;pauseMessage.textContent=status?'':_('Wanguard daemon is unavailable');}
 		updatePauseControls(data[1]);
-		var eventList=E('div',{}), currentEvents=[];
+		current=statusPanel(data[1],data[2].events||[],pauseControls);
+		var eventList=E('div',{}), currentEvents=[], eventLimit=100;
 		function eventSummary(ev) {
 			var time=ev.time?new Date(Number(ev.time)*1000).toLocaleString():_('Unknown time');
 			var label=eventLabel(ev.type, ev.reason || ev.deactivation_reason || ev.activation_reason);
@@ -532,7 +624,7 @@ return view.extend({
 		function summaryText(events) { return events.map(eventSummary).join('\n'); }
 		function renderEvents(events) {
 			while (eventList.firstChild) eventList.removeChild(eventList.firstChild);
-			currentEvents=(events||[]).slice(-200).reverse();
+			var allEvents=(events||[]); currentEvents=allEvents.slice(-eventLimit).reverse();
 			eventList.appendChild(E('div',{'class':'cbi-button-group'},[
 				copyControl(_('Copy'),function(){return summaryText(currentEvents);}), ' ',
 				copyControl(_('Copy JSON'),function(){return JSON.stringify(events||[],null,2);})
@@ -551,88 +643,135 @@ return view.extend({
 				}
 				eventList.appendChild(E('details',{'class':'wanguard-event-row'},content));
 			});
+			if (currentEvents.length < allEvents.length) eventList.appendChild(E('button',{'class':'cbi-button cbi-button-neutral','type':'button','click':function(){eventLimit=Math.min(allEvents.length,eventLimit+100);renderEvents(events||[]);}},_('Show 100 more events')));
 		}
 		renderEvents(data[2].events||[]);
 		var history=E('div',{'class':'cbi-section'},[E('h3',{},_('Recent events')),eventList]);
-		var arpPanel=E('div',{'class':'cbi-section wanguard-arp-panel'});
+		var arpPanel=E('div',{'class':'cbi-section wanguard-arp-panel wanguard-ui'});
+		var openArpRows = Object.create(null), arpLimit = 50;
 		function renderArp(status, log, events) {
 			while (arpPanel.firstChild) arpPanel.removeChild(arpPanel.firstChild);
 			var a=status&&status.arp_keepalive||{};
 			var logData=log&&Array.isArray(log.records)?log.records:[];
-			var shown=logData.slice(-100).reverse();
-			if (Number(a.requests_per_cycle || 1) > 1)
-				shown=wanguardUI.groupArpCycles(shown, a.requests_per_cycle).slice(0, 100);
-			var summary=[
-				_('Mode: ')+(a.configured_mode||a.mode||'disabled'),_('Runtime: ')+(a.active?_('active'):(a.state||_('inactive'))),
-				_('Current reason: ')+(a.active?(a.activation_reason||_('unavailable')):(a.reason||_('none'))),
-				_('Interface: ')+(a.device||'—'),_('Source / gateway: ')+(a.source_ipv4||'—')+' / '+(a.gateway_ipv4||'—'),
-				_('Interval: ')+(a.interval_seconds||0)+' s; hold remaining: '+(a.automatic_remaining_seconds||0)+' s',
-				_('Requests / replies / timeouts / errors: ')+[a.requests_sent||0,a.responses_received||0,a.timeouts||0,a.errors||0].join(' / '),
-				_('Gateway MAC: ')+(a.gateway_mac||_('unknown')),
-				_('RTT: ')+(a.rtt_sample_count?(a.minimum_rtt_ms+'–'+a.maximum_rtt_ms+' ms; median '+a.median_rtt_ms+' ms; p95 '+a.p95_rtt_ms+' ms'):_('no samples'))
-			].join('\n');
+			var entries=Number(a.requests_per_cycle||1)>1 ? wanguardUI.groupArpCycles(logData.slice().reverse(),a.requests_per_cycle) : logData.slice().reverse();
+			var shown=entries.slice(0,arpLimit);
 			arpPanel.appendChild(E('h3',{},_('ARP keepalive')));
-			arpPanel.appendChild(E('style',{},'.wanguard-arp-panel .wanguard-table th,.wanguard-arp-panel .wanguard-table td{text-align:left}.wanguard-arp-panel .wanguard-table th{white-space:nowrap}.wanguard-arp-event-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2em .8em}.wanguard-arp-event-details dt{font-weight:600}.wanguard-arp-event-details dd{margin:0;overflow-wrap:anywhere}@media(max-width:600px){.wanguard-arp-panel .wanguard-table{display:block;overflow-x:auto}.wanguard-arp-panel .wanguard-table th{white-space:normal}}'));
-			arpPanel.appendChild(E('p',{},[E('strong',{},_('Mode / activity: ')),(a.configured_mode||a.mode||'disabled')+' / '+(a.active?_('Active'):(a.state||_('Inactive'))),' — ',a.active?(a.activation_reason||_('reason unavailable')):(a.reason||_('not active'))]));
-			arpPanel.appendChild(E('p',{},[E('strong',{},_('Gateway: ')),(a.device||'—')+' '+(a.source_ipv4||'')+' → '+(a.gateway_ipv4||'')+' ('+(a.gateway_mac||_('MAC unknown'))+')']));
-			arpPanel.appendChild(E('p',{},[E('strong',{},_('Requests / replies / timeouts / errors: ')),[a.requests_sent||0,a.responses_received||0,a.timeouts||0,a.errors||0].join(' / ')]));
-			arpPanel.appendChild(E('p',{},a.rtt_sample_count?_('Recent gateway ARP RTT: minimum %s ms, average %s ms, median %s ms, p95 %s ms (%d replies).').format(a.minimum_rtt_ms,Number(a.average_rtt_ms).toFixed(2),a.median_rtt_ms,a.p95_rtt_ms,a.rtt_window_samples||0):_('No ARP response-time samples yet.')));
-			if(a.last_error) arpPanel.appendChild(E('p',{'class':'alert-message'},[E('strong',{},_('Keepalive error: ')),a.last_error]));
-			arpPanel.appendChild(E('p',{'class':'cbi-value-description'},_('An ARP reply confirms local gateway reachability only; it does not establish internet availability.')));
-			arpPanel.appendChild(copyControl(_('Copy'),function(){return summary;})); arpPanel.appendChild(document.createTextNode(' '));
-			arpPanel.appendChild(copyControl(_('Copy JSON'),function(){return JSON.stringify({status:a,records:logData},null,2);}));
-			var download=E('button',{'class':'cbi-button cbi-button-neutral','type':'button','click':function(){var blob=new Blob([JSON.stringify(logData,null,2)+'\n'],{type:'application/json'});var link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='wanguard-arp-log.json';link.click();URL.revokeObjectURL(link.href);}},_('Export JSON'));
-			arpPanel.appendChild(download);
-			arpPanel.appendChild(E('h4',{},_('Recent ARP log (%d of %d shown)').format(shown.length,logData.length)));
-			var rows=[E('tr',{},[E('th',{},_('Time')),E('th',{},_('Event')),E('th',{},_('Result / reason')),E('th',{},_('RTT'))])];
-			shown.forEach(function(rec){
+			arpPanel.appendChild(E('style',{},wanguardUI.styles()));
+			arpPanel.appendChild(E('div',{'class':'wanguard-arp-heading'},[
+				E('div',{},[E('div',{'class':'wanguard-meta-label'},_('Configured mode')),E('strong',{},a.configured_mode||a.mode||_('Unknown'))]),
+				E('div',{},[E('div',{'class':'wanguard-meta-label'},_('Current activity')),wanguardUI.stateBadge(a.active?_('Active'):(a.state||_('Inactive')),a.active?'active':a.state||'inactive')]),
+				E('div',{},[E('div',{'class':'wanguard-meta-label'},_('Activation reason')),E('span',{},a.active?(a.activation_reason||_('Not reported')):(a.reason||_('Not active')))])
+			]));
+			arpPanel.appendChild(E('div',{'class':'wanguard-arp-context'},[
+				E('span',{},[_('Interface: '),a.device||_('Unknown')]),
+				E('span',{},[_('Source: '),a.source_ipv4||_('Unknown')]),
+				E('span',{},[_('Gateway: '),a.gateway_ipv4||_('Unknown')]),
+				E('span',{},[_('Interval: '),durationText(a.interval_seconds||0)]),
+				E('span',{},[_('Requests per cycle: '),wanguardUI.requestCount(a.requests_per_cycle||1)])
+			]));
+			var replies=Number(a.responses_received||0), requestsSent=Number(a.requests_sent||0);
+			var responseRate=requestsSent?((replies/requestsSent)*100):null;
+			arpPanel.appendChild(E('div',{'class':'wanguard-kpi-grid'},[
+				wanguardUI.kpi(_('Requests sent'),String(requestsSent),_('Current daemon session')),
+				wanguardUI.kpi(_('Replies'),String(replies)),
+				wanguardUI.kpi(_('Response rate'),responseRate==null?_('Unknown'):percentText(responseRate)),
+				wanguardUI.kpi(_('Timeouts'),String(a.timeouts||0)),
+				wanguardUI.kpi(_('Errors'),String(a.errors||0)),
+				wanguardUI.kpi(_('Average RTT'),a.rtt_sample_count?rttText(a.average_rtt_ms):_('No samples'),a.rtt_sample_count?_('%d recent replies').format(a.rtt_window_samples||0):null)
+			]));
+			if (a.rtt_sample_count) arpPanel.appendChild(E('p',{'class':'cbi-value-description'},_('Recent RTT range: %s to %s; median %s and p95 %s.').format(rttText(a.minimum_rtt_ms),rttText(a.maximum_rtt_ms),rttText(a.median_rtt_ms),rttText(a.p95_rtt_ms))));
+			if (a.last_error) arpPanel.appendChild(E('p',{'class':'alert-message'},[E('strong',{},_('Keepalive error: ')),a.last_error]));
+			arpPanel.appendChild(E('p',{'class':'cbi-value-description'},_('Counters and RTT samples cover the current daemon session. ARP replies show local gateway reachability only.')));
+			var summaryLines=[
+				'Wanguard ARP keepalive summary','Mode: '+(a.configured_mode||a.mode||'unknown'),'Activity: '+(a.active?'Active':a.state||'Inactive'),
+				'Reason: '+(a.active?a.activation_reason||'not reported':a.reason||'not active'),'Interface: '+(a.device||'unknown'),
+				'Source: '+(a.source_ipv4||'unknown'),'Gateway: '+(a.gateway_ipv4||'unknown'),'Interval: '+durationText(a.interval_seconds||0),
+				'Requests per cycle: '+(a.requests_per_cycle||1),'Session requests / replies / timeouts / errors: '+[requestsSent,replies,a.timeouts||0,a.errors||0].join(' / '),
+				'Average RTT: '+(a.rtt_sample_count?rttText(a.average_rtt_ms):'not available')
+			].join('\n');
+			arpPanel.appendChild(E('div',{'class':'cbi-button-group'},[
+				copyControl(_('Copy summary'),function(){return summaryLines;}),' ',
+				copyControl(_('Copy JSON'),function(){return JSON.stringify({status:a,records:logData},null,2);}), ' ',
+				E('button',{'class':'cbi-button cbi-button-neutral','type':'button','click':function(){var blob=new Blob([JSON.stringify(logData,null,2)+'\n'],{type:'application/json'});var link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='wanguard-arp-log.json';link.click();setTimeout(function(){URL.revokeObjectURL(link.href);},0);}},_('Export JSON'))
+			]));
+			arpPanel.appendChild(E('h4',{},_('Recent ARP log')));
+			arpPanel.appendChild(E('p',{'class':'cbi-value-description'},_('Showing %d recent entries; %d raw records are retained.').format(shown.length,logData.length)));
+			var rows=[E('tr',{},[E('th',{},_('Time')),E('th',{},_('Event')),E('th',{},_('Result')),E('th',{},_('RTT'))])];
+			shown.forEach(function(rec,index){
 				var stamp=Number(rec.ended_at_ms||rec.sent_at_ms||rec.time_ms||rec.response_at_ms||rec.started_at_ms||0);
-				var result=rec.result||rec.reason||rec.activation_reason||rec.deactivation_reason||rec.error||'—';
-				var rtt=rec.rtt_ms>=0?rttText(rec.rtt_ms):'—';
-				var fields=[];
-				function add(label,value){if(value!==undefined&&value!==null&&value!=='')fields.push(E('dt',{},label),E('dd',{},String(value)));}
-				var type=rec.event||'';
-				if(type==='activated'||type==='deactivated'||type==='target_changed'||type==='maintenance_extended') {
+				var type=rec.event||'', key=String(rec.cycle_id||rec.sequence||rec.time_ms||rec.sent_at_ms||index);
+				var isCycle=type==='arp_cycle'||type==='arp_cycle_interrupted';
+				var children=Array.isArray(rec.children)?rec.children.slice().sort(function(x,y){return Number(x.cycle_index||x.sequence||0)-Number(y.cycle_index||y.sequence||0);}):[];
+				var expected=Number(rec.requests_expected||a.requests_per_cycle||1);
+				var attempted=rec.requests_attempted!=null?Number(rec.requests_attempted):(isCycle?children.length:1);
+				var sent=rec.requests_sent!=null?Number(rec.requests_sent):isCycle?children.filter(function(q){return q.event==='arp_query'&&['reply','timeout'].includes(q.result);}).length:(type==='arp_query'?1:0);
+				var repliesInCycle=rec.replies!=null?Number(rec.replies):children.filter(function(q){return q.result==='reply';}).length;
+				var result=rec.result||rec.reason||rec.activation_reason||rec.deactivation_reason||rec.error||_('Recorded');
+				var eventText=isCycle?(_('ARP request cycle')):eventLabel(type,rec.reason||rec.activation_reason||rec.deactivation_reason);
+				if (isCycle && attempted<expected) result=_('Incomplete retained sample');
+				else if (isCycle && rec.result==='success') result=_('Success');
+				else if (isCycle && rec.result==='partial') result=_('Partial');
+				else if (isCycle && rec.result==='failed') result=_('Failed');
+				else result=String(result).replace(/_/g,' ');
+				var rtt=rec.rtt_ms>=0?rttText(rec.rtt_ms):isCycle&&rec.average_rtt_ms!=null&&Number(rec.average_rtt_ms)>=0?rttText(rec.average_rtt_ms):'—';
+				var queryKinds=children.map(function(q){return q.query_type;}).filter(Boolean).filter(function(v,i,a){return a.indexOf(v)===i;});
+				var kind=queryKinds.length>1?_('Mixed broadcast and unicast'):queryKinds.length?queryKinds[0]:(rec.query_type||'');
+				var details=[];
+				function add(label,value){if(value!==undefined&&value!==null&&value!=='')details.push(E('dt',{},label),E('dd',{},String(value)));}
+				if (isCycle) {
+					add(_('Requests sent'),sent+' / '+expected+' planned');
+					add(_('Records retained'),attempted+' / '+expected);
+					add(_('Replies'),repliesInCycle+' / '+expected);
+					add(_('Query type'),kind||_('Not available'));
+					add(_('Minimum RTT'),rec.minimum_rtt_ms!=null&&Number(rec.minimum_rtt_ms)>=0?rttText(rec.minimum_rtt_ms):null);
+					add(_('Average RTT'),rec.average_rtt_ms!=null&&Number(rec.average_rtt_ms)>=0?rttText(rec.average_rtt_ms):null);
+					add(_('Maximum RTT'),rec.maximum_rtt_ms!=null&&Number(rec.maximum_rtt_ms)>=0?rttText(rec.maximum_rtt_ms):null);
+				} else if (['activated','deactivated','target_changed','maintenance_extended','gateway_mac_changed'].includes(type)) {
 					add(_('Reason'),reasonText(rec.reason||rec.activation_reason||rec.deactivation_reason));
 					add(_('Previous mode'),rec.previous_mode);add(_('New mode'),rec.new_mode||rec.mode);
 					add(_('Interface'),rec.device);add(_('Source address'),rec.source_ipv4);add(_('Gateway'),rec.gateway_ipv4);
-					add(_('Gateway MAC'),rec.reply_mac||rec.gateway_mac||rec.new_mac);
-				} else if(type==='arp_query') {
-					add(_('Cycle'),rec.cycle_id);add(_('Request'),rec.cycle_index||rec.sequence);
-					add(_('Interface'),rec.device);add(_('Source address'),rec.source_ipv4);add(_('Gateway'),rec.gateway_ipv4);
-					add(_('Reply MAC'),rec.reply_mac);add(_('Query type'),rec.query_type);
-					add(_('Sent'),rec.sent_at_ms?new Date(Number(rec.sent_at_ms)).toLocaleString():null);
-					add(_('Reply received'),rec.response_at_ms?new Date(Number(rec.response_at_ms)).toLocaleString():null);
-					add(_('Error'),rec.error);
-				} else if(type==='arp_cycle'||type==='arp_cycle_interrupted') {
-					add(_('Cycle'),rec.cycle_id);add(_('Requests sent'),rec.requests_sent+'/'+rec.requests_expected);
-					add(_('Requests'),rec.replies+'/'+rec.requests_expected+' replies');add(_('Timeouts'),rec.timeouts);add(_('Errors'),rec.errors);
-					add(_('Reason'),rec.reason);
-					if(rec.children) rec.children.forEach(function(q){add(_('Request %d').format(q.cycle_index||q.sequence),(q.result||'unknown')+(q.rtt_ms>=0?' · '+rttText(q.rtt_ms):''));});
-				} else { add(_('Reason'),rec.reason||rec.error);add(_('Interface'),rec.device);add(_('Gateway'),rec.gateway_ipv4); }
-				var event=type==='arp_cycle'?_('ARP request cycle'):eventLabel(type,rec.reason||rec.activation_reason||rec.deactivation_reason);
-				var displayResult=type==='arp_cycle'?_('%s replies · %s').format((rec.replies||0)+'/'+(rec.requests_expected||0),rec.result):String(result).replace(/_/g,' ');
-				var eventCell=fields.length?E('details',{},[E('summary',{},event),E('dl',{'class':'wanguard-arp-event-details'},fields),copyControl(_('Copy event'),function(){return [stamp?new Date(stamp).toLocaleString():_('Unknown time'),event,fields.map(function(x){return x.textContent;}).join(' '),displayResult,rtt].join('\n');}),' ',copyControl(_('Copy JSON'),function(){return JSON.stringify(rec.raw_records||rec.children||rec,null,2);})]):event;
-				rows.push(E('tr',{},[E('td',{},stamp?new Date(stamp).toLocaleString():_('Unknown time')),E('td',{},eventCell),E('td',{},displayResult),E('td',{},rtt)]));
+					add(_('Gateway MAC'),rec.reply_mac||rec.gateway_mac||rec.new_mac);add(_('Previous MAC'),rec.previous_mac);
+				} else {
+					add(_('Request'),rec.cycle_index||rec.sequence);add(_('Interface'),rec.device);add(_('Source address'),rec.source_ipv4);
+					add(_('Gateway'),rec.gateway_ipv4);add(_('Reply MAC'),rec.reply_mac);add(_('Query type'),rec.query_type);
+					add(_('Sent'),rec.sent_at_ms?localTime(Number(rec.sent_at_ms)):null);
+					add(_('Reply received'),rec.response_at_ms?localTime(Number(rec.response_at_ms)):null);add(_('Error'),rec.error);
+				}
+				if (isCycle && children.length) {
+					var childRows=[E('tr',{},[E('th',{},_('Request')),E('th',{},_('Result')),E('th',{},_('Query type')),E('th',{},_('RTT'))])];
+					children.forEach(function(q){childRows.push(E('tr',{},[E('td',{},String(q.cycle_index||q.sequence||'—')),E('td',{},String(q.result||q.error||_('Unknown')).replace(/_/g,' ')),E('td',{},q.query_type||_('Unknown')),E('td',{},q.rtt_ms!=null&&Number(q.rtt_ms)>=0?rttText(q.rtt_ms):'—') ]));});
+					details.push(E('div',{'class':'wanguard-cycle-table'},[E('h5',{},_('Individual requests')),E('table',{'class':'table wanguard-table'},childRows)]));
+				}
+				var canExpand=details.length>0, rowButton=E('button',{'class':'wanguard-row-toggle','type':'button','aria-expanded':String(!!openArpRows[key]),'click':function(){openArpRows[key]=!openArpRows[key];renderArp(status,log,events);}},(openArpRows[key]?'▾ ':'▸ ')+eventText);
+				var eventCell=canExpand?rowButton:eventText;
+				rows.push(E('tr',{},[E('td',{},stamp?localTime(stamp):_('Unknown time')),E('td',{},eventCell),E('td',{},result),E('td',{},rtt)]));
+				if (canExpand && openArpRows[key]) {
+					details.push(E('div',{'class':'cbi-button-group'},[
+						copyControl(_('Copy event'),function(){return [stamp?localTime(stamp):_('Unknown time'),eventText,result,details.filter(function(x){return x.nodeType===1&&['DT','DD'].includes(x.tagName);}).map(function(x){return x.textContent;}).join(' '),rtt].join('\n');}), ' ',
+						copyControl(_('Copy JSON'),function(){return JSON.stringify(rec.raw_records||rec.children||rec,null,2);})
+					]));
+					rows.push(E('tr',{'class':'wanguard-expanded-row'},[E('td',{'colspan':'4'},E('div',{'class':'wanguard-expanded-content'},details))]));
+				}
 			});
 			arpPanel.appendChild(shown.length?E('table',{'class':'table wanguard-table'},rows):E('p',{},_('No retained ARP events for the configured log level.')));
+			if (shown.length<entries.length) arpPanel.appendChild(E('button',{'class':'cbi-button cbi-button-neutral','type':'button','click':function(){arpLimit=Math.min(entries.length,arpLimit+50);renderArp(status,log,events);}},_('Show 50 more entries')));
 		}
+
 		renderArp(data[1],data[3],data[2].events||[]);
 		var statusTab=E('div',{'data-tab':'status','data-tab-title':_('Status'),'data-tab-active':'true'},current);
-		var pauseTab=E('div',{'data-tab':'pause','data-tab-title':_('Pause')},pauseControls);
 		var historyTab=E('div',{'data-tab':'history','data-tab-title':_('Events')},history);
 		var arpTab=E('div',{'data-tab':'arp','data-tab-title':_('ARP log')},arpPanel);
 		var settingsTab=E('div',{'data-tab':'settings','data-tab-title':_('Settings')});
 		refreshWanguardView = function(){return Promise.all([safeCall(callStatus,null),safeCall(callHistory,{events:[]}),safeCall(callArpLog,{records:[]})]).then(function(v){
 			var scrollTop=window.scrollY, statusOpen=captureOpenDetails(statusTab.firstChild), eventOpen=captureOpenDetails(eventList), arpOpen=captureOpenDetails(arpPanel);
-			var oldStatus=statusTab.firstChild, nextStatus=statusPanel(v[0],v[1].events||[]);
+			var oldStatus=statusTab.firstChild, nextStatus=statusPanel(v[0],v[1].events||[],pauseControls);
 			statusTab.replaceChild(nextStatus,oldStatus);current=nextStatus;updatePauseControls(v[0]);renderEvents(v[1].events||[]);renderArp(v[0],v[2],v[1].events||[]);
 			window.requestAnimationFrame(function(){restoreOpenDetails(nextStatus,statusOpen);restoreOpenDetails(eventList,eventOpen);restoreOpenDetails(arpPanel,arpOpen);window.scrollTo(window.scrollX,scrollTop);});
 		});};
 		poll.add(function(){ return refreshWanguardView(); });
 		return m.render().then(function(settings){
 			settingsTab.appendChild(settings);
-			var tabs=E('div',{},[statusTab,pauseTab,historyTab,arpTab,settingsTab]);
+			var tabs=E('div',{},[statusTab,historyTab,arpTab,settingsTab]);
 			window.requestAnimationFrame(function(){
 				if(!tabs.isConnected)
 					return;

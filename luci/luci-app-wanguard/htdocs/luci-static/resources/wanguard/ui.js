@@ -34,6 +34,32 @@ function diagnosticGroups(elements) {
 	return E('div', { 'class': 'wanguard-diagnostic-groups' }, elements);
 }
 
+function kpi(title, value, note) {
+	return E('div', { 'class': 'wanguard-kpi' }, [
+		E('div', { 'class': 'wanguard-kpi-title' }, title),
+		E('div', { 'class': 'wanguard-kpi-value' }, value),
+		note ? E('div', { 'class': 'wanguard-kpi-note' }, note) : null
+	]);
+}
+
+function stateBadge(label, state) {
+	var normalized = String(state || 'unknown').toLowerCase();
+	var tone = /healthy|success|running|active|online/.test(normalized) ? 'good' :
+		/offline|error|failed|timeout/.test(normalized) ? 'bad' :
+		/paused|degraded|partial|warning/.test(normalized) ? 'warning' : 'unknown';
+	return E('span', { 'class': 'wanguard-state-badge wanguard-state-' + tone, 'role': 'status' }, label);
+}
+
+function requestCount(value) {
+	var n = Number(value);
+	if (!Number.isFinite(n)) return _('Unknown');
+	return n === 1 ? _('1 request') : _('%d requests').format(n);
+}
+
+function styles() {
+	return '.wanguard-ui .wanguard-table th,.wanguard-ui .wanguard-table td{text-align:left}.wanguard-ui .wanguard-table th{white-space:nowrap}.wanguard-ui .wanguard-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem;max-width:760px;margin:1rem 0}.wanguard-ui .wanguard-kpi{padding:.45rem .65rem;border-left:2px solid var(--border-color,#bbb);background:var(--background-color-body,transparent)}.wanguard-ui .wanguard-kpi-title,.wanguard-ui .wanguard-meta-label{display:block;font-size:.86em;opacity:.78}.wanguard-ui .wanguard-kpi-value{font-size:1.55em;font-weight:600;line-height:1.3}.wanguard-ui .wanguard-kpi-note{font-size:.82em;opacity:.8}.wanguard-ui .wanguard-status-meta,.wanguard-ui .wanguard-period-context{display:flex;flex-wrap:wrap;gap:1.2rem;margin:.6rem 0}.wanguard-ui .wanguard-status-meta>div,.wanguard-ui .wanguard-period-context>div{min-width:145px}.wanguard-ui .wanguard-connection-state{font-size:1.2em;margin:.4em 0}.wanguard-ui .wanguard-arp-overview{max-width:760px;border-top:1px solid var(--border-color,#ccc);padding:.7em 0;margin-top:.7em}.wanguard-ui .wanguard-arp-overview>div:first-child{display:flex;justify-content:space-between;align-items:center}.wanguard-ui .wanguard-history-controls,.wanguard-ui .wanguard-monitor-controls{max-width:760px;margin-top:1rem;padding:.7rem 0;border-top:1px solid var(--border-color,#ccc)}.wanguard-ui .wanguard-history-controls>div,.wanguard-ui .wanguard-monitor-controls>div{padding:.5rem 0}.wanguard-ui .wanguard-state-badge{display:inline-block;padding:.12rem .45rem;border:1px solid var(--border-color,#999);border-radius:1rem;font-size:.88em;font-weight:600}.wanguard-ui .wanguard-state-good{border-color:var(--success-color,#218838)}.wanguard-ui .wanguard-state-warning{border-color:var(--warning-color,#c69500)}.wanguard-ui .wanguard-state-bad{border-color:var(--error-color,#c00)}.wanguard-ui .wanguard-state-unknown{opacity:.8}.wanguard-ui .wanguard-resume-now{padding:.65rem;margin:.5rem 0;border-left:3px solid var(--warning-color,#c69500)}.wanguard-ui .wanguard-event-row summary{cursor:pointer}.wanguard-ui .wanguard-arp-event-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2em .8em}.wanguard-ui .wanguard-arp-event-details dt{font-weight:600}.wanguard-ui .wanguard-arp-event-details dd{margin:0;overflow-wrap:anywhere}.wanguard-ui .wanguard-expanded-row>td{padding:0 .6rem .8rem 1.4rem;background:var(--background-color-low,#f6f6f6)}.wanguard-ui .wanguard-expanded-content{padding:.7rem;border-left:2px solid var(--border-color,#bbb)}.wanguard-ui .wanguard-arp-heading{display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;margin:.5rem 0}.wanguard-ui .wanguard-arp-heading>div{min-width:9rem}.wanguard-ui .wanguard-arp-context{display:flex;flex-wrap:wrap;gap:.45rem 1.2rem;max-width:760px;margin:.7rem 0}.wanguard-ui .wanguard-row-toggle{padding:0;border:0;background:none;color:inherit;text-align:left;font-weight:600;cursor:pointer}.wanguard-ui .wanguard-settings-hint{display:block;margin-top:.3rem;opacity:.8}@media(max-width:760px){.wanguard-ui .wanguard-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:440px){.wanguard-ui .wanguard-kpi-grid{grid-template-columns:minmax(0,1fr)}.wanguard-ui .wanguard-table{display:block;overflow-x:auto}.wanguard-ui .wanguard-table th{white-space:normal}}';
+}
+
 function groupArpCycles(records, configuredRequests) {
 	var cycles = {}, explicit = {}, grouped = [];
 	(records || []).forEach(function(record) {
@@ -45,7 +71,7 @@ function groupArpCycles(records, configuredRequests) {
 		}
 	});
 	(records || []).forEach(function(record) {
-		if (record.event !== 'arp_query' || record.cycle_id == null) {
+		if (!['arp_query', 'send_error'].includes(record.event) || record.cycle_id == null) {
 			if (record.event !== 'arp_cycle') grouped.push(record);
 			return;
 		}
@@ -56,6 +82,7 @@ function groupArpCycles(records, configuredRequests) {
 				device: record.device, source_ipv4: record.source_ipv4,
 				gateway_ipv4: record.gateway_ipv4, mode: record.mode,
 				requests_expected: Number(record.requests_expected || configuredRequests || 1),
+				requests_sent: 0, requests_attempted: 0,
 				replies: 0, timeouts: 0, errors: 0, rtts: [], children: [], indexes: {},
 				sent_at_ms: record.sent_at_ms, result: 'unknown'
 			};
@@ -71,6 +98,9 @@ function groupArpCycles(records, configuredRequests) {
 		cycle.raw_records.push(record);
 		cycle.sent_at_ms = Math.max(Number(cycle.sent_at_ms || 0), Number(record.sent_at_ms || 0));
 		if (!explicit[id]) {
+			cycle.requests_attempted++;
+			if (record.event === 'arp_query')
+				cycle.requests_sent++;
 			if (record.result === 'reply') {
 				cycle.replies++;
 				if (Number(record.rtt_ms) >= 0) cycle.rtts.push(Number(record.rtt_ms));
@@ -88,7 +118,8 @@ function groupArpCycles(records, configuredRequests) {
 			return;
 		}
 		var expected = Number(cycle.requests_expected || 1);
-		var observed = Object.keys(cycle.indexes || {}).length;
+		var observed = cycle.requests_attempted;
+		cycle.retained_records = observed;
 		cycle.result = observed < expected ? 'retained sample incomplete' :
 			cycle.replies === expected ? 'success' : cycle.replies ? 'partial' : 'failed';
 		cycle.rtt_ms = cycle.rtts.length ? cycle.rtts.reduce(function(a, b) { return a + b; }, 0) / cycle.rtts.length : -1;
@@ -101,5 +132,9 @@ function groupArpCycles(records, configuredRequests) {
 return baseclass.extend({
 	availabilityTableRows: availabilityTableRows,
 	diagnosticGroups: diagnosticGroups,
-	groupArpCycles: groupArpCycles
+	groupArpCycles: groupArpCycles,
+	kpi: kpi,
+	stateBadge: stateBadge,
+	requestCount: requestCount
+	, styles: styles
 });
