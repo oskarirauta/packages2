@@ -1,5 +1,5 @@
 'use strict';
-'require view';
+'require baseclass';
 
 function availabilityTableRows(windows, durationText, translate) {
 	var rows = [E('tr', {}, [E('th', {}, translate('Window')), E('th', {}, translate('Measured')),
@@ -21,4 +21,6 @@ function availabilityTableRows(windows, durationText, translate) {
 	return E('table', { 'class': 'table' }, rows);
 }
 
-return { availabilityTableRows: availabilityTableRows };
+return baseclass.extend({
+	availabilityTableRows: availabilityTableRows
+});
