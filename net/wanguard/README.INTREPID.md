@@ -1,11 +1,11 @@
 # INTREPID Wanguard integration
 
-Wanguard 0.9.8 provides conclusive-outage aggregates independent of lifecycle
-alert thresholds, condition-aware periodicity, persisted coverage/outage
-checkpoints, ARP activity history, RTT summaries, and a progressive-disclosure
-LuCI view. The separately maintained LuCI package is versioned with the daemon.
-The package recipe retains the idempotent UCI migration needed by existing
-installations. These changes do not alter configured WAN recovery policy.
+Wanguard 0.9.9 keeps the conclusive-outage, condition-aware periodicity,
+persistent coverage and ARP diagnostics introduced earlier. It adds
+reference-style ARP neighbor discovery, explicit monitoring sessions and
+history reset controls, and a more compact LuCI presentation. The separately
+maintained LuCI package is versioned with the daemon. The package recipe
+retains the idempotent UCI migration needed by existing installations.
 
 ## ARP keepalive
 
@@ -16,11 +16,15 @@ Ethernet IPv4 default gateway. Automatic mode holds it for 1800 seconds after
 the latest qualifying outage; new incidents extend the deadline. PPP and other
 non-Ethernet WANs are reported as not applicable.
 
-The daemon sends ordinary Ethernet/IPv4 ARP requests on the netifd layer-3
-device, using the configured source IPv4 and interface MAC. A known neighbor
-MAC is used for unicast; otherwise requests are broadcast. It does not send
-gratuitous ARP, alter routes or the kernel neighbor table, restart interfaces,
-or renew DHCP. ARP replies demonstrate only local gateway reachability.
+Each activity period begins with a broadcast ARP request on the netifd layer-3
+device, using the configured source IPv4 and interface MAC. A validated reply
+learns the gateway MAC; later requests use unicast with that MAC in both the
+Ethernet destination and ARP target hardware fields. A unicast timeout clears
+the learned MAC and resumes broadcast discovery. New configurations default
+to a one-second interval; migration preserves an explicit existing value. The
+daemon does not send gratuitous ARP, alter routes or the kernel neighbor table,
+restart interfaces, or renew DHCP. ARP replies demonstrate only local gateway
+reachability.
 
 The root service uses its existing AF_PACKET privilege; no new package or
 capability is required. Logging uses a bounded asynchronous queue and bounded
@@ -32,7 +36,7 @@ and `full` records individual requests and results.
 ```uci
 config arp_keepalive 'keepalive'
         option mode 'automatic'
-        option interval '5'
+        option interval '1'
         option automatic_hold '1800'
         option log_level 'anomalies'
         option log_path '/tmp/wanguard-arp.log'
@@ -62,6 +66,12 @@ available or downtime. Detailed JSONL history remains separately bounded. If
 persistent history is disabled, aggregates cover only the current daemon
 session.
 
+`start_session` preserves older history and archives a bounded session summary
+with coverage, outages, periodicity and ARP totals. `reset_history` removes
+known Wanguard diagnostic history and starts a fresh session while preserving
+UCI configuration and actual keepalive activity. Both actions reject an
+in-progress measurement.
+
 ## UCI migration
 
 Version 0.9.0-r2 introduced an `arp_keepalive` section named `main`, colliding
@@ -83,7 +93,10 @@ python3 feeds/packages2/net/wanguard/tests/config-migration.py
 The Wanguard source `make test` suite covers diagnoses, outage statistics,
 periodicity, persistent coverage restore and related state machines. The
 privileged veth test covers ARP request/reply, timeout, gateway change, link
-loss, RTT timing under delayed polling, and mode transitions:
+loss, RTT timing under delayed polling, and mode transitions. With
+`WANGUARD_ARPING_LOADER`, `WANGUARD_ARPING_LIBRARY_PATH`, and
+`WANGUARD_ARPING_BUSYBOX` set, it also compares the target BusyBox 1.38
+`arping` packet sequence with the native sender:
 
 ```sh
 make objs/arp-keepalive-test

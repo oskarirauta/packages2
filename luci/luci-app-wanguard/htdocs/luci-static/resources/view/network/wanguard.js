@@ -10,6 +10,8 @@
 var callStatus = rpc.declare({ object: 'wanguard', method: 'status', expect: {} });
 var callHistory = rpc.declare({ object: 'wanguard', method: 'history', expect: {} });
 var callArpLog = rpc.declare({ object: 'wanguard', method: 'arp_log', expect: {} });
+var callStartSession = rpc.declare({ object: 'wanguard', method: 'start_session', expect: {} });
+var callResetHistory = rpc.declare({ object: 'wanguard', method: 'reset_history', expect: {} });
 var callPause = rpc.declare({ object: 'wanguard', method: 'pause', params: ['duration', 'reason'], expect: {} });
 var callResume = rpc.declare({ object: 'wanguard', method: 'resume', params: ['reason'], expect: {} });
 
@@ -46,7 +48,9 @@ function copyControl(label, getText) {
 }
 
 function durationText(seconds) {
-	seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+	seconds = Math.max(0, Number(seconds) || 0);
+	if (seconds < 60) return seconds.toFixed(seconds % 1 ? 1 : 0) + ' s';
+	seconds = Math.floor(seconds);
 	var days = Math.floor(seconds / 86400); seconds %= 86400;
 	var hours = Math.floor(seconds / 3600); seconds %= 3600;
 	var minutes = Math.floor(seconds / 60); seconds %= 60;
@@ -57,6 +61,31 @@ function durationText(seconds) {
 	if (!parts.length || seconds) parts.push(_('%d s').format(seconds));
 	return parts.join(' ');
 }
+
+function percentText(value) {
+	value = Number(value);
+	if (!Number.isFinite(value)) return _('Unknown');
+	if (value < 100 && value >= 99.95) return '>99.9%';
+	if (value > 0 && value < 0.05) return '<0.1%';
+	return value.toFixed(1) + '%';
+}
+
+function rateText(bitsPerSecond) {
+	var n = Number(bitsPerSecond);
+	if (!Number.isFinite(n)) return _('Unknown');
+	if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(1) + ' Gbit/s';
+	if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + ' Mbit/s';
+	if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(0) + ' kbit/s';
+	return Math.round(n) + ' bit/s';
+}
+
+function rttText(milliseconds) {
+	var n = Number(milliseconds);
+	if (!Number.isFinite(n)) return _('Unknown');
+	return (Number.isInteger(n) ? String(n) : n.toFixed(2)) + ' ms';
+}
+
+var refreshWanguardView = null;
 
 function captureOpenDetails(root) {
 	if (!root || !root.querySelectorAll) return [];
@@ -78,14 +107,56 @@ var selectedWindow = '24h';
 function humanValue(value) {
 	if (value === null || value === undefined || value === '') return _('Unknown');
 	if (typeof value === 'boolean') return value ? _('Yes') : _('No');
-	if (Array.isArray(value)) return value.length ? value.map(humanValue).join('; ') : _('None');
-	if (typeof value === 'object') return Object.keys(value).map(function(k) {
-		return k.replace(/_/g, ' ') + ': ' + humanValue(value[k]);
-	}).join('; ');
+	if (Array.isArray(value)) return value.length ? _('%d items').format(value.length) : _('None');
+	if (typeof value === 'object') return _('Structured details are available through Copy JSON.');
 	if (typeof value === 'string' && /^[\[{]/.test(value.trim())) {
-		try { return humanValue(JSON.parse(value)); } catch (e) {}
+		try {
+			var parsed = JSON.parse(value);
+			if (parsed && typeof parsed === 'object') return _('Structured details are available through Copy JSON.');
+		} catch (e) {}
 	}
 	return String(value);
+}
+
+function eventLabel(type, reason) {
+	var labels = {
+		diagnostic_outage_started: _('Confirmed connectivity outage'),
+		connectivity_lost: _('Connectivity loss threshold reached'),
+		connectivity_restored: _('Connection restored'),
+		diagnosis_changed: _('Connection diagnosis changed'),
+		monitor_starting: _('Monitoring started'),
+		monitoring_session_started: _('New monitoring session started'),
+		monitoring_history_reset: _('Monitoring history reset'),
+		activated: _('ARP keepalive activated'),
+		deactivated: _('ARP keepalive stopped'),
+		maintenance_extended: _('ARP keepalive period extended'),
+		target_changed: _('ARP target changed'),
+		arp_query: _('ARP request')
+	};
+	var reasons = {
+		confirmed_diagnostic_outage: _('after a confirmed connection outage'),
+		confirmed_gateway_unreachable: _('after the gateway became unreachable'),
+		automatic_maintenance_expired: _('because the automatic maintenance period ended'),
+		configuration_disabled: _('because it was disabled in settings'),
+		configuration_mode_changed: _('because the configured mode changed'),
+		link_lost: _('because the network link was lost'),
+		gateway_changed: _('because the gateway changed'),
+		history_reset_while_active: _('while keepalive remained active after history reset')
+	};
+	var label = labels[type] || String(type || _('Event')).replace(/_/g, ' ');
+	if (!reason) return label;
+	return label + ' ' + (reasons[reason] || String(reason).replace(/_/g, ' '));
+}
+
+function diagnosisLabel(value) {
+	var diagnoses = {
+		healthy: _('Healthy'), gateway_unreachable: _('Gateway unreachable'),
+		upstream_unreachable: _('External connectivity unavailable'), dns_degraded: _('DNS degraded'),
+		interface_down: _('WAN interface down'), no_ipv4: _('No WAN IPv4 address'),
+		no_default_route: _('No default route'), starting: _('Waiting for measurements'),
+		inconclusive: _('Insufficient measurement evidence')
+	};
+	return diagnoses[value] || String(value || _('Unknown')).replace(/_/g, ' ');
 }
 
 function statusPanel(status, eventHistory) {
@@ -98,7 +169,9 @@ function statusPanel(status, eventHistory) {
 	var state = status.state || 'starting';
 	var confidence = status.confidence || 'inconclusive';
 	var facts = status.checks || {};
-	var periodicity = status.periodicity || {};
+	var allPeriodicity = status.periodicity || {};
+	var periodicity = selectedWindow === 'session' ? (allPeriodicity.current_session || {}) : allPeriodicity;
+	var selectedPeriodicity = periodicity;
 	var coverage = status.coverage || {};
 	var outages = status.diagnostic_outages || {};
 	var windows = status.statistics_windows || {};
@@ -107,62 +180,89 @@ function statusPanel(status, eventHistory) {
 	var selected = windows[selectedWindow] || {};
 	var selectedHasMeasurements = Number(selected.actual_tracking_seconds || 0) > 0;
 	var incidents = Array.isArray(outages.recent_incidents) ? outages.recent_incidents.slice(-100).reverse() : [];
+	if (selectedWindow === 'session' && status.monitoring_session)
+		incidents = incidents.filter(function(i) { return Number(i.started_at_ms) >= Number(status.monitoring_session.started_at_ms); });
+	else if (selectedWindow !== 'all') {
+		var selectedSeconds = Number(selectedWindow.replace(/[^0-9]/g, '')) * (selectedWindow.indexOf('h') >= 0 ? 3600 : selectedWindow.indexOf('d') >= 0 ? 86400 : 1);
+		incidents = incidents.filter(function(i) { return Number(i.started_at_ms) >= Date.now() - selectedSeconds * 1000; });
+	}
 	var currentTime = status.last_check_available ? localTime(Number(status.last_check_at) * 1000) : _('No completed measurement');
 	var fresh = status.last_check_available && !status.checks_stale;
-	var periodicityText = periodicity.status === 'possible_periodic_spacing' ? _('Possible repeating pattern: about %s between outages (%s variation), based on %d comparable intervals. This is preliminary and does not establish cause.').format(durationText(periodicity.mean_seconds), (Number(periodicity.variation_percent) || 0).toFixed(2) + '%', periodicity.interval_count || 0) :
-		periodicity.status === 'confirmed_regular_spacing' ? _('A repeating interval is supported by %d events: about %s, with %s variation. Timing does not establish cause.').format(periodicity.event_count || 0, durationText(periodicity.mean_seconds), (Number(periodicity.variation_percent) || 0).toFixed(2) + '%') :
-		periodicity.status === 'preliminary_irregular_spacing' ? _('Three or more comparable outages are available, but their intervals are irregular so far.') :
-		periodicity.status === 'sufficient_samples_irregular' ? _('Enough comparable outages were observed; no stable repeating interval was found.') :
-		periodicity.status === 'conditions_not_comparable' ? _('Outages were observed, but measurement conditions changed between them. No cross-condition interval was used.') :
-		_('Not enough comparable intervals for a preliminary estimate (%d / 2 intervals; %d excluded).').format(periodicity.interval_count || 0, periodicity.excluded_interval_count || 0);
+	var periodicityText = selectedPeriodicity.status === 'possible_periodic_spacing' ? _('Possible repeating pattern: about %s between outages (%s variation), based on %d comparable intervals. This is preliminary and does not establish cause.').format(durationText(selectedPeriodicity.mean_seconds), percentText(selectedPeriodicity.variation_percent), selectedPeriodicity.interval_count || 0) :
+		selectedPeriodicity.status === 'confirmed_regular_spacing' ? _('A repeating interval is supported by %d events: about %s, with %s variation. Timing does not establish cause.').format(selectedPeriodicity.event_count || 0, durationText(selectedPeriodicity.mean_seconds), percentText(selectedPeriodicity.variation_percent)) :
+		selectedPeriodicity.status === 'preliminary_irregular_spacing' ? _('Three or more comparable outages are available, but their intervals are irregular so far.') :
+		selectedPeriodicity.status === 'sufficient_samples_irregular' ? _('Enough comparable outages were observed; no stable repeating interval was found.') :
+		selectedPeriodicity.status === 'conditions_not_comparable' ? _('Outages were observed, but measurement conditions changed between them. No cross-condition interval was used.') :
+		_('Not enough comparable intervals for a preliminary estimate (%d / 2 intervals; %d excluded).').format(selectedPeriodicity.interval_count || 0, selectedPeriodicity.excluded_interval_count || 0);
 
 	var selectedOutages = Number(selected.confirmed_outages || 0);
-	var metrics = selectedHasMeasurements ? E('table', { 'class': 'table' }, [
-		E('tr', {}, [E('th', {}, _('Availability')), E('td', {}, selected.connectivity_availability_percent == null ? _('Unknown') : Number(selected.connectivity_availability_percent).toFixed(2) + '%')]),
+	var metrics = selectedHasMeasurements ? E('table', { 'class': 'table wanguard-table' }, [
+		E('tr', {}, [E('th', {}, _('Availability')), E('td', {}, percentText(selected.connectivity_availability_percent))]),
 		selectedOutages > 0 || selected.active_outage ? E('tr', {}, [E('th', {}, _('Confirmed outages')), E('td', {}, selected.confirmed_outages == null ? _('Unknown') : String(selected.confirmed_outages) + (selected.active_outage ? ' (' + _('one active') + ')' : ''))]) : E('tr', {}, [E('th', {}, _('Outages')), E('td', {}, _('None confirmed'))]),
 		selectedOutages > 0 || selected.active_outage ? E('tr', {}, [E('th', {}, _('Observed downtime')), E('td', {}, selected.confirmed_downtime_seconds == null ? _('Unknown') : durationText(selected.confirmed_downtime_seconds))]) : null,
-		E('tr', {}, [E('th', {}, _('Measurement coverage')), E('td', {}, selected.measurement_coverage_percent == null ? _('Unknown') : Number(selected.measurement_coverage_percent).toFixed(1) + '%')])
+		E('tr', {}, [E('th', {}, _('Measurement coverage')), E('td', {}, percentText(selected.measurement_coverage_percent))])
 	].filter(Boolean)) : E('p', { 'class': 'cbi-value-description' }, _('No measurements are available for this period yet.'));
 	var overview = E('section', { 'class': 'cbi-section' }, [
 		E('h3', {}, _('Connection overview')),
-		E('div', { 'class': status.connectivity_lost ? 'alert-message' : 'cbi-value-description', 'role': 'status' }, [
-			E('strong', {}, _('Connection: ')), state.replace(/_/g, ' '), ' — ',
-			E('strong', {}, _('Monitoring: ')), status.paused ? _('Paused') : status.monitor_enabled ? _('Running') : _('Disabled'),
-			' — ', fresh ? _('Latest check: %s').format(currentTime) : _('Latest check may be stale: %s').format(currentTime)
+		E('div', { 'class': status.connectivity_lost ? 'alert-message' : 'wanguard-connection-state', 'role': 'status' }, [
+			E('strong', {}, _('Connection: ')), diagnosisLabel(state)
 		]),
+		E('p', {}, [E('strong', {}, _('Monitoring: ')), status.paused ? _('Paused') : status.monitor_enabled ? _('Running') : _('Disabled')]),
+		E('p', { 'class': 'cbi-value-description' }, fresh ? _('Latest check: %s').format(currentTime) : _('Latest check may be stale: %s').format(currentTime)),
 		E('p', {}, status.reason || _('Waiting for a completed measurement.')),
-		E('p', {}, [E('strong', {}, _('Selected period: ')), selectedWindow === 'all' ? _('All available history') : selectedWindow]),
 		E('div', { 'class': 'cbi-value' }, [E('label', { 'class': 'cbi-value-title' }, _('Summary period')), E('div', { 'class': 'cbi-value-field' }, [
-			E('select', { 'change': function(ev) { selectedWindow = ev.target.value; var root = ev.target.closest('.wanguard-status-root'); if (root) root.replaceWith(statusPanel(status, eventHistory)); } }, ['1h','12h','24h','7d','all'].map(function(key) {
-				return E('option', { 'value': key, 'selected': key === selectedWindow }, key === 'all' ? _('All available history') : key);
-			}))
+			(function() { var select = E('select', { 'change': function(ev) { selectedWindow = ev.target.value; var root = ev.target.closest('.wanguard-status-root'); if (root) root.replaceWith(statusPanel(status, eventHistory)); } }, ['1h','12h','24h','7d','session','all'].map(function(key) {
+				return E('option', { 'value': key }, key === 'all' ? _('All available history') : key === 'session' ? _('Current session') : key);
+			})); select.value = selectedWindow; return select; })()
 		])]),
+		E('p', { 'class': 'cbi-value-description' }, _('Session since %s (%s elapsed). History available since %s (%s); %s measured time in this selection. Measurement coverage applies to the available history; selected window: %s.').format(localTime(status.monitoring_session && status.monitoring_session.started_at_ms), durationText(status.monitoring_session && status.monitoring_session.elapsed_seconds), localTime(selected.available_history_since_ms || coverage.history_start_at_ms), durationText(selected.actual_tracking_seconds || 0), durationText(selected.known_state_seconds || 0), selected.window_fully_available === false ? _('partial') : _('complete'))),
 		metrics,
 		outages.active_outage ? E('p', { 'class': 'alert-message' }, _('Active outage: %s so far').format(durationText(outages.active_duration_seconds))) : null,
 		selectedHasMeasurements && selected.confirmed_outages === 0 ? E('p', { 'class': 'cbi-value-description' }, _('No confirmed outages were recorded in this period.')) : null,
 		E('p', {}, [E('strong', {}, _('ARP keepalive: ')), arp.configured_mode || arp.mode || _('Unknown'), ' / ', arp.active ? _('Active') : arp.state || _('Inactive'), ' — ', arp.active ? (arp.activation_reason || _('active')) : (arp.reason || _('not active'))]),
 		copyControl(_('Copy summary'), function() { return [
-			'Connection: ' + state.replace(/_/g, ' '), 'Monitoring: ' + (status.paused ? 'paused' : status.monitor_enabled ? 'running' : 'disabled'),
-			'Period: ' + selectedWindow, 'Availability: ' + (selected.connectivity_availability_percent == null ? 'unknown' : Number(selected.connectivity_availability_percent).toFixed(2) + '%'),
+			'Connection: ' + diagnosisLabel(state), 'Monitoring: ' + (status.paused ? 'paused' : status.monitor_enabled ? 'running' : 'disabled'),
+			'Period: ' + selectedWindow, 'Availability: ' + percentText(selected.connectivity_availability_percent),
 			'Confirmed outages: ' + (selected.confirmed_outages == null ? 'unknown' : selected.confirmed_outages),
 			'Observed downtime: ' + (selected.confirmed_downtime_seconds == null ? 'unknown' : durationText(selected.confirmed_downtime_seconds)),
-			'Measurement coverage: ' + (selected.measurement_coverage_percent == null ? 'unknown' : Number(selected.measurement_coverage_percent).toFixed(1) + '%'),
+			'Measurement coverage: ' + percentText(selected.measurement_coverage_percent),
 			'ARP keepalive: ' + (arp.configured_mode || arp.mode || 'unknown') + ' / ' + (arp.active ? 'active' : (arp.state || 'inactive'))
 		].join('\n'); }), ' ',
-		copyControl(_('Copy JSON'), function() { return JSON.stringify({ status: status, statistics_windows: windows, events: eventHistory || [] }, null, 2); })
+		copyControl(_('Copy JSON'), function() { return JSON.stringify({ status: status, statistics_windows: windows, events: eventHistory || [] }, null, 2); }),
+		E('div', { 'class': 'wanguard-history-controls' }, [
+			E('h4', {}, _('Monitoring history')),
+			E('p', {}, _('Start new session keeps previous history and begins a separate session view. Reset all deletes Wanguard history and keeps its configuration and current keepalive activity.')),
+			(function() { var feedback = E('span', { 'aria-live': 'polite' }, ''); return E('span', {}, [
+				E('button', { 'class': 'cbi-button cbi-button-neutral', 'type': 'button', 'click': function() { callStartSession().then(function(r) { feedback.textContent = r && r.ok ? _('New monitoring session started') : (r && r.error || _('Unable to start session')); if (r && r.ok) { selectedWindow = 'session'; if (refreshWanguardView) refreshWanguardView(); } }); } }, _('Start new session')),
+				' ', E('button', { 'class': 'cbi-button cbi-button-negative', 'type': 'button', 'click': function() { if (!window.confirm(_('Permanently delete all Wanguard monitoring history? Configuration and current keepalive activity will be preserved.'))) return; callResetHistory().then(function(r) { feedback.textContent = r && r.ok ? _('Monitoring history reset') : (r && r.error || _('Unable to reset history')); if (r && r.ok) { selectedWindow = 'session'; if (refreshWanguardView) refreshWanguardView(); } }); } }, _('Reset all')),
+				' ', feedback
+			]); })()
+		])
 	]);
 
 	var analysisRows = [];
-	var hasOutages = Number(outages.confirmed_outages || 0) > 0;
+	var priorSessions = Array.isArray(status.monitoring_sessions) ? status.monitoring_sessions : [];
+	if (priorSessions.length) {
+		var sessionRows = [E('tr', {}, [E('th', {}, _('Started')), E('th', {}, _('Ended')), E('th', {}, _('Outages')), E('th', {}, _('Availability')), E('th', {}, _('Downtime'))])];
+		priorSessions.slice().reverse().forEach(function(s) {
+			var w = s.statistics || {};
+			sessionRows.push(E('tr', {}, [E('td', {}, localTime(s.started_at_ms)), E('td', {}, localTime(s.ended_at_ms)),
+				E('td', {}, String(w.confirmed_outages == null ? _('Unknown') : w.confirmed_outages)),
+				E('td', {}, percentText(w.connectivity_availability_percent)),
+				E('td', {}, w.confirmed_downtime_seconds == null ? _('Unknown') : durationText(w.confirmed_downtime_seconds))]));
+		});
+		analysisRows.push(E('h4', {}, _('Previous monitoring sessions')), E('table', { 'class': 'table wanguard-table' }, sessionRows));
+	}
+	var hasOutages = Number(selected.confirmed_outages || 0) > 0;
 	var hasArpPeriods = (arp.activity_periods || []).length > 0 || !!arp.current_activity_period;
 	if (hasOutages) analysisRows.push(E('p', {}, periodicityText));
 	else if (!hasArpPeriods) analysisRows.push(E('p', { 'class': 'cbi-value-description' }, _('No confirmed outages in the selected period; outage pattern analysis is not needed yet.')));
 	if ((outages.confirmed_outages || 0) > 0) {
 		analysisRows.push(E('p', {}, [_('Outages: '), String(outages.confirmed_outages || 0), ' — ', _('recovered'), ': ', String(outages.recovered_outages || 0), ' — ', _('average completed duration'), ': ', durationText(outages.average_completed_duration_seconds)]));
-		analysisRows.push(E('p', {}, [_('Typical interval: '), durationText(periodicity.median_seconds), ' — ', _('variation'), ': ', (Number(periodicity.variation_percent) || 0).toFixed(3) + '% — ', _('comparable intervals'), ': ', String(periodicity.interval_count || 0), ' / ', String(periodicity.candidate_interval_count || 0), ' — ', _('excluded'), ': ', String(periodicity.excluded_interval_count || 0)]));
+		analysisRows.push(E('p', {}, [_('Typical interval: '), durationText(selectedPeriodicity.median_seconds), ' — ', _('variation'), ': ', percentText(selectedPeriodicity.variation_percent), ' — ', _('comparable intervals'), ': ', String(selectedPeriodicity.interval_count || 0), ' / ', String(selectedPeriodicity.candidate_interval_count || 0), ' — ', _('excluded'), ': ', String(selectedPeriodicity.excluded_interval_count || 0)]));
 	}
-	var comparisons = [['All outages', periodicity], ['ARP passive', periodicity.arp_passive || {}], ['ARP active', periodicity.arp_active || {}]];
-	if (hasOutages) analysisRows.push(E('table', { 'class': 'table' }, [
+	var comparisons = [[selectedWindow === 'session' ? _('Current session') : _('All outages'), selectedPeriodicity], [_('ARP passive'), allPeriodicity.arp_passive || {}], [_('ARP active'), allPeriodicity.arp_active || {}]];
+	if (hasOutages) analysisRows.push(E('table', { 'class': 'table wanguard-table' }, [
 		E('tr', {}, [E('th', {}, _('Conditions')), E('th', {}, _('Outages')), E('th', {}, _('Comparable intervals')), E('th', {}, _('Pattern'))])
 	].concat(comparisons.map(function(item) {
 		var p = item[1];
@@ -188,12 +288,13 @@ function statusPanel(status, eventHistory) {
 			arpComparisonRows.push(E('tr', {}, [E('td', {}, key==='active'?_('ARP active'):_('ARP passive')),
 				E('td', {}, c.tracked_seconds>0?durationText(c.measured_seconds):_('Unknown')), E('td', {}, String(c.retained_outage_starts==null?'—':c.retained_outage_starts)),
 				E('td', {}, c.tracked_seconds>0?durationText(c.confirmed_downtime_seconds):_('Unknown')),
-				E('td', {}, c.measured_seconds>0?Number(c.availability_percent).toFixed(2)+'%':_('Unknown')),
-				E('td', {}, c.tracked_seconds>0?Number(c.measurement_coverage_percent).toFixed(1)+'%':_('Unknown'))]));
+				E('td', {}, c.measured_seconds>0?percentText(c.availability_percent):_('Unknown')),
+				E('td', {}, c.tracked_seconds>0?percentText(c.measurement_coverage_percent):_('Unknown'))]));
 	});
-	if (hasArpPeriods || hasOutages) analysisRows.push(E('table', { 'class': 'table' }, arpComparisonRows), E('p', {'class':'cbi-value-description'}, _('* Outage starts are counted from the bounded retained incident sample. Time, downtime and coverage come from persisted ARP-context coverage; correlation does not prove a causal effect.')));
+	if (hasArpPeriods || hasOutages) analysisRows.push(E('table', { 'class': 'table wanguard-table' }, arpComparisonRows), E('p', {'class':'cbi-value-description'}, _('* Outage starts are counted from the bounded retained incident sample. Time, downtime and coverage come from persisted ARP-context coverage; correlation does not prove a causal effect.')));
 	analysisRows.push(copyControl(_('Copy operator report'), function() {
 		var selectedIncidents = incidents.slice().reverse().filter(function(i) {
+			if (selectedWindow === 'session' && status.monitoring_session) return Number(i.started_at_ms) >= Number(status.monitoring_session.started_at_ms);
 			if (selectedWindow === 'all') return true;
 			var seconds = Number(selectedWindow.replace(/[^0-9]/g, '')) * (selectedWindow.indexOf('h') >= 0 ? 3600 : selectedWindow.indexOf('d') >= 0 ? 86400 : 1);
 			return Number(i.started_at_ms) >= Date.now() - seconds * 1000;
@@ -218,14 +319,16 @@ function statusPanel(status, eventHistory) {
 			'Monitoring session began: ' + (status.started_at ? new Date(Number(status.started_at) * 1000).toLocaleString() : 'unknown'),
 			'Latest measurement: ' + currentTime + '; session elapsed: ' + durationText(status.uptime_seconds || 0),
 			'Selected period: ' + selectedWindow + '; observed monitoring time: ' + (selected.actual_tracking_seconds == null ? 'unknown' : durationText(selected.actual_tracking_seconds)),
-			'Measurement coverage: ' + (selected.measurement_coverage_percent == null ? 'unknown' : Number(selected.measurement_coverage_percent).toFixed(2) + '%') + '; unknown time: ' + (selected.unknown_or_unmeasured_seconds == null ? 'unknown' : durationText(selected.unknown_or_unmeasured_seconds)),
+			'Available history since: ' + localTime(selected.available_history_since_ms || status.monitoring_session && status.monitoring_session.started_at_ms),
+			'Available history: ' + durationText(selected.actual_tracking_seconds || 0) + '; measured: ' + durationText(selected.known_state_seconds || 0) + '; unknown: ' + (selected.unknown_or_unmeasured_seconds == null ? 'unknown' : durationText(selected.unknown_or_unmeasured_seconds)),
+			'Measurement coverage: ' + percentText(selected.measurement_coverage_percent) + ' of available tracked history; selected window fully available: ' + (selected.window_fully_available ? 'yes' : 'no'),
 			'Confirmed outages: ' + (selected.confirmed_outages == null ? 'unknown' : selected.confirmed_outages) + '; recovered: ' + (selected.recovered_outages == null ? 'unknown' : selected.recovered_outages),
-			'Observed downtime: ' + (selected.confirmed_downtime_seconds == null ? 'unknown' : durationText(selected.confirmed_downtime_seconds)) + '; availability: ' + (selected.connectivity_availability_percent == null ? 'unknown' : Number(selected.connectivity_availability_percent).toFixed(3) + '%'),
-			'Periodicity: ' + periodicityText + ' Comparable intervals: ' + (periodicity.interval_count || 0) + ' / ' + (periodicity.candidate_interval_count || 0) + '; excluded: ' + (periodicity.excluded_interval_count || 0) + '.',
-			'Excluded interval reasons: ' + ((periodicity.excluded_interval_reasons || []).length ? periodicity.excluded_interval_reasons.join(', ') : 'none'),
+			'Observed downtime: ' + (selected.confirmed_downtime_seconds == null ? 'unknown' : durationText(selected.confirmed_downtime_seconds)) + '; availability: ' + percentText(selected.connectivity_availability_percent),
+			'Periodicity: ' + periodicityText + ' Comparable intervals: ' + (selectedPeriodicity.interval_count || 0) + ' / ' + (selectedPeriodicity.candidate_interval_count || 0) + '; excluded: ' + (selectedPeriodicity.excluded_interval_count || 0) + '.',
+			'Excluded interval reasons: ' + ((selectedPeriodicity.excluded_interval_reasons || []).length ? selectedPeriodicity.excluded_interval_reasons.join(', ') : 'none'),
 			'ARP keepalive: ' + (arp.configured_mode || arp.mode || 'unknown') + ' / ' + (arp.active ? 'active' : (arp.state || 'inactive')) + '; current reason: ' + (arp.active ? (arp.activation_reason || 'unknown') : (arp.reason || 'none')),
 			'ARP requests/replies/timeouts/errors: ' + [arp.requests_sent || 0, arp.responses_received || 0, arp.timeouts || 0, arp.errors || 0].join('/') + '; response RTT median/p95: ' + (arp.rtt_sample_count ? arp.median_rtt_ms + '/' + arp.p95_rtt_ms + ' ms' : 'no samples'),
-			'ARP active/passive comparison: ' + ['active','passive'].map(function(key) { var c=arpComparison[key]||{}; return key + (c.tracked_seconds>0 ? ' '+durationText(c.measured_seconds)+' measured, '+(c.retained_outage_starts||0)+' retained outage starts, '+durationText(c.confirmed_downtime_seconds)+' downtime, '+Number(c.availability_percent).toFixed(2)+'% availability' : ' no measured period'); }).join('; '),
+			'ARP active/passive comparison: ' + ['active','passive'].map(function(key) { var c=arpComparison[key]||{}; return key + (c.tracked_seconds>0 ? ' '+durationText(c.measured_seconds)+' measured, '+(c.retained_outage_starts||0)+' retained outage starts, '+durationText(c.confirmed_downtime_seconds)+' downtime, '+percentText(c.availability_percent)+' availability' : ' no measured period'); }).join('; '),
 			'Outage incidents:'
 		];
 		selectedIncidents.forEach(function(i) {
@@ -242,7 +345,7 @@ function statusPanel(status, eventHistory) {
 	analysisRows.push(copyControl(_('Copy analysis'), function() { return [periodicityText,
 			'Outages: ' + (outages.confirmed_outages == null ? 'unknown' : outages.confirmed_outages) + '; recovered: ' + (outages.recovered_outages == null ? 'unknown' : outages.recovered_outages),
 			'Observed downtime: ' + (outages.total_observed_downtime_seconds == null ? 'unknown' : durationText(outages.total_observed_downtime_seconds)),
-			'Availability: ' + (selected.connectivity_availability_percent == null ? 'unknown' : Number(selected.connectivity_availability_percent).toFixed(2) + '%'),
+			'Availability: ' + percentText(selected.connectivity_availability_percent),
 			'ARP: ' + (arp.configured_mode || arp.mode || 'unknown') + ' / ' + (arp.active ? 'active' : (arp.state || 'inactive')),
 			'ARP RTT: ' + (arp.rtt_sample_count ? 'median ' + arp.median_rtt_ms + ' ms, p95 ' + arp.p95_rtt_ms + ' ms from ' + arp.rtt_window_samples + ' samples' : 'no samples')
 		].join('\n'); }));
@@ -254,37 +357,51 @@ function statusPanel(status, eventHistory) {
 	incidents.forEach(function(item) {
 		outageTableRows.push(E('tr', {}, [E('td', {}, localTime(item.started_at_ms)), E('td', {}, item.recovered ? localTime(item.ended_at_ms) : _('Active / recovery not observed')), E('td', {}, durationText(item.observed_duration_seconds)), E('td', {}, (item.diagnosis || _('Unknown')).replace(/_/g, ' '))]));
 	});
-	var diagnosticRows = [];
-	function addFact(path, value) {
-		if (value && typeof value === 'object' && !Array.isArray(value)) {
-			Object.keys(value).forEach(function(key) { addFact(path ? path + ' / ' + key.replace(/_/g, ' ') : key.replace(/_/g, ' '), value[key]); });
-		} else if (Array.isArray(value)) {
-			if (!value.length) diagnosticRows.push(E('tr', {}, [E('th', {}, path), E('td', {}, _('None'))]));
-			else value.forEach(function(entry, i) { addFact(path + ' ' + (i + 1), entry); });
-		} else diagnosticRows.push(E('tr', {}, [E('th', {}, path), E('td', {}, humanValue(value))]));
+	var diagnosticTables = [];
+	function probeTable(title, probes, firstColumn) {
+		if (!Array.isArray(probes) || !probes.length) return;
+		var rows = [E('tr', {}, [E('th', {}, firstColumn), E('th', {}, _('Result')), E('th', {}, _('RTT')), E('th', {}, _('Details'))])];
+		probes.forEach(function(probe) {
+			var result = probe.success ? _('OK') : probe.timed_out ? _('Timeout') : probe.available === false ? _('Measurement unavailable') : probe.error ? _('Error') : _('Failed');
+			var detail = probe.success ? (probe.dns_answer_count != null ? _('%d answers').format(probe.dns_answer_count) : '—') : (probe.error || (probe.error_code ? _('Error code %d').format(probe.error_code) : '—'));
+		rows.push(E('tr', {}, [E('td', {}, probe.target || probe.name || _('Unknown')), E('td', {}, result), E('td', {}, probe.success ? rttText(probe.duration_ms) : '—'), E('td', {}, detail)]));
+		});
+		diagnosticTables.push(E('h4', {}, title), E('table', { 'class': 'table wanguard-table' }, rows));
 	}
-	Object.keys(facts).forEach(function(key) { addFact(key.replace(/_/g, ' '), facts[key]); });
+	var addresses = Array.isArray(facts.ipv4_addresses) ? facts.ipv4_addresses.map(function(a) { return a.address + (a.mask ? '/' + a.mask : ''); }).join(', ') : '';
+	var neighbor = facts.gateway_neighbor || {};
+	var interfaceRows = [
+		E('tr', {}, [E('th', {}, _('WAN interface')), E('td', {}, facts.l3_device || _('Unknown'))]),
+		E('tr', {}, [E('th', {}, _('Physical link')), E('td', {}, facts.physical_carrier_known ? facts.physical_carrier ? _('Connected') : _('Disconnected') : _('Unknown'))]),
+		E('tr', {}, [E('th', {}, _('IPv4 address')), E('td', {}, addresses || _('Unavailable'))]),
+		E('tr', {}, [E('th', {}, _('Default gateway')), E('td', {}, facts.gateway || _('Unavailable'))]),
+		E('tr', {}, [E('th', {}, _('Neighbor state / MAC')), E('td', {}, [neighbor.state || _('Unknown'), neighbor.mac ? ' / ' + neighbor.mac : ''].join(''))]),
+		E('tr', {}, [E('th', {}, _('Receive / transmit rate')), E('td', {}, rateText(status.rx_bps) + ' / ' + rateText(status.tx_bps))])
+	];
+	diagnosticTables.push(E('h4', {}, _('Interface and routing')), E('table', { 'class': 'table wanguard-table' }, interfaceRows));
+	probeTable(_('ICMP measurements'), facts.ping_tests, _('Target'));
+	probeTable(_('DNS measurements'), facts.dns_tests, _('Resolver'));
 	var diagnostics = E('details', {}, [E('summary', {}, _('Detailed diagnostics')), E('div', {}, [
 		E('p', {}, [_('Last completed check: '), currentTime, ' — ', status.last_check_diagnosis || _('unknown'), ' — ', confidence]),
-		E('table', { 'class': 'table' }, diagnosticRows.length ? diagnosticRows : [E('tr', {}, [E('td', {}, _('No measurement details available.'))])]),
-		copyControl(_('Copy diagnostics'), function() { return Object.keys(facts).map(function(key) { return key.replace(/_/g, ' ') + ': ' + humanValue(facts[key]); }).join('\n'); }), ' ',
+		diagnosticTables.length ? diagnosticTables : E('p', {}, _('No measurement details available.')),
+		copyControl(_('Copy diagnostics'), function() { return ['Interface: ' + (facts.l3_device || 'unknown'), 'Physical link: ' + (facts.physical_carrier_known ? facts.physical_carrier ? 'connected' : 'disconnected' : 'unknown'), 'IPv4: ' + (addresses || 'unavailable'), 'Gateway: ' + (facts.gateway || 'unavailable'), 'ICMP: ' + (facts.ping_tests || []).map(function(p) { return (p.target || '?') + ' ' + (p.success ? 'OK ' + p.duration_ms + ' ms' : p.timed_out ? 'timeout' : p.error || 'failed'); }).join('; '), 'DNS: ' + (facts.dns_tests || []).map(function(p) { return (p.target || '?') + ' ' + (p.success ? 'OK ' + p.duration_ms + ' ms' : p.timed_out ? 'timeout' : p.error || 'failed'); }).join('; ')].join('\n'); }), ' ',
 		copyControl(_('Copy JSON'), function() { return JSON.stringify(facts, null, 2); })
 	])]);
-	var outageDetails = E('details', {}, [E('summary', {}, _('Outage history (%d retained)').format(incidents.length)), incidents.length ? E('table', { 'class': 'table' }, outageTableRows) : E('p', {}, _('No confirmed outages are available for this period.')),
+	var outageDetails = E('details', {}, [E('summary', {}, _('Outage history (%d retained)').format(incidents.length)), incidents.length ? E('table', { 'class': 'table wanguard-table' }, outageTableRows) : E('p', {}, _('No confirmed outages are available for this period.')),
 		copyControl(_('Copy outage history'), function() { return incidents.map(function(i) { return [localTime(i.started_at_ms), i.recovered ? localTime(i.ended_at_ms) : _('active'), durationText(i.observed_duration_seconds), i.diagnosis || _('unknown')].join(' — '); }).join('\n'); }), ' ',
 		copyControl(_('Copy JSON'), function() { return JSON.stringify(incidents, null, 2); })
 	]);
 	var eventRows = (eventHistory || []).slice(-100).reverse().map(function(ev) {
 		var stamp = ev.time ? new Date(Number(ev.time) * 1000).toLocaleString() : _('Unknown time');
-		return E('tr', {}, [E('td', {}, stamp), E('td', {}, String(ev.type || _('Event')).replace(/_/g, ' ')), E('td', {}, humanValue(ev.diagnosis || ev.detail || _('No additional summary')))]);
+		return E('tr', {}, [E('td', {}, stamp), E('td', {}, eventLabel(ev.type, ev.reason || ev.activation_reason || ev.deactivation_reason)), E('td', {}, humanValue(ev.diagnosis || ev.detail || _('No additional summary')))]);
 	});
-	var eventDetails = E('details', {}, [E('summary', {}, _('Recent events (%d shown)').format(eventRows.length)), eventRows.length ? E('table', { 'class': 'table' }, [E('tr', {}, [E('th', {}, _('Time')), E('th', {}, _('Event')), E('th', {}, _('Summary'))])].concat(eventRows)) : E('p', {}, _('No recent events.')),
-		copyControl(_('Copy event summary'), function() { return (eventHistory || []).slice(-100).map(function(ev) { return (ev.time ? new Date(Number(ev.time) * 1000).toLocaleString() : _('Unknown time')) + ' — ' + String(ev.type || _('Event')).replace(/_/g, ' ') + ' — ' + humanValue(ev.diagnosis || ev.detail || ''); }).join('\n'); }), ' ',
+	var eventDetails = E('details', {}, [E('summary', {}, _('Recent events (%d shown)').format(eventRows.length)), eventRows.length ? E('table', { 'class': 'table wanguard-table' }, [E('tr', {}, [E('th', {}, _('Time')), E('th', {}, _('Event')), E('th', {}, _('Summary'))])].concat(eventRows)) : E('p', {}, _('No recent events.')),
+		copyControl(_('Copy event summary'), function() { return (eventHistory || []).slice(-100).map(function(ev) { return (ev.time ? new Date(Number(ev.time) * 1000).toLocaleString() : _('Unknown time')) + ' — ' + eventLabel(ev.type, ev.reason || ev.activation_reason || ev.deactivation_reason) + ' — ' + humanValue(ev.diagnosis || ev.detail || ''); }).join('\n'); }), ' ',
 		copyControl(_('Copy JSON'), function() { return JSON.stringify(eventHistory || [], null, 2); })
 	]);
 	var arpDetails = E('details', {}, [E('summary', {}, _('ARP measurements and events')), copyControl(_('Copy ARP summary'), function() { return ['Mode: ' + (arp.configured_mode || arp.mode || 'unknown'), 'Runtime: ' + (arp.active ? 'active' : (arp.state || 'inactive')), 'Reason: ' + (arp.active ? (arp.activation_reason || '') : (arp.reason || '')), 'Interface: ' + (arp.device || 'unknown'), 'Source / gateway: ' + (arp.source_ipv4 || 'unknown') + ' / ' + (arp.gateway_ipv4 || 'unknown'), 'Requests / replies / timeouts / errors: ' + [arp.requests_sent || 0, arp.responses_received || 0, arp.timeouts || 0, arp.errors || 0].join(' / ')].join('\n'); }), ' ', copyControl(_('Copy JSON'), function() { return JSON.stringify(arp, null, 2); }), E('p', {}, [_('Recent RTT: '), arp.rtt_sample_count ? (arp.minimum_rtt_ms + '–' + arp.maximum_rtt_ms + ' ms; mean ' + Number(arp.average_rtt_ms).toFixed(2) + ' ms; median ' + arp.median_rtt_ms + ' ms; p95 ' + arp.p95_rtt_ms + ' ms across ' + (arp.rtt_window_samples || 0) + ' samples') : _('No samples')])]);
 
-	return E('div', { 'class': 'cbi-section wanguard-status-root' }, [overview, analysis, outageDetails, diagnostics, eventDetails, arpDetails]);
+	return E('div', { 'class': 'cbi-section wanguard-status-root' }, [E('style', {}, '.wanguard-status-root .wanguard-table th,.wanguard-status-root .wanguard-table td{text-align:left}.wanguard-status-root .wanguard-table th{white-space:nowrap}.wanguard-status-root .wanguard-connection-state{font-size:1.25em;margin:.4em 0}.wanguard-history-controls{margin-top:1em;padding-top:.7em;border-top:1px solid var(--border-color,#ccc)}@media(max-width:600px){.wanguard-status-root .wanguard-table th{white-space:normal}.wanguard-status-root .wanguard-table{display:block;overflow-x:auto}}'), overview, analysis, outageDetails, diagnostics, eventDetails, arpDetails]);
 }
 
 return view.extend({
@@ -339,19 +456,19 @@ return view.extend({
 			var time=ev.time?new Date(Number(ev.time)*1000).toLocaleString():_('Unknown time');
 			var detail=humanValue(ev.detail||'');
 			if(detail.length>220) detail=detail.substring(0,217)+'…';
-			var label=String(ev.type||_('Event')).replace(/_/g,' ');
+			var label=eventLabel(ev.type, ev.reason || ev.deactivation_reason || ev.activation_reason);
 			return [time,label,ev.diagnosis?String(ev.diagnosis).replace(/_/g,' '):'',detail].filter(Boolean).join(' — ');
 		}
 		function summaryText(events) { return events.map(eventSummary).join('\n'); }
 		function renderEventFields(ev) {
-			var fields=[];
-			function visit(path,value) {
-				if(value&&typeof value==='object') {
-					Object.keys(value).forEach(function(key){visit(path?path+' / '+key.replace(/_/g,' '):key.replace(/_/g,' '),value[key]);});
-				} else fields.push(E('dt',{},path),E('dd',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},humanValue(value)));
-			}
-			Object.keys(ev||{}).forEach(function(key){visit(key.replace(/_/g,' '),ev[key]);});
-			return E('dl',{'class':'wanguard-event-details'},fields);
+			var fields = [];
+			[['Diagnosis',ev.diagnosis],['Details',ev.detail],['Reason',ev.reason || ev.activation_reason || ev.deactivation_reason],
+			 ['Outage',ev.outage_id],['Duration',ev.duration_seconds == null ? null : durationText(ev.duration_seconds)],
+			 ['Result',ev.result],['Error',ev.error]].forEach(function(pair) {
+				if (pair[1] !== null && pair[1] !== undefined && pair[1] !== '')
+					fields.push(E('dt',{},_(pair[0])),E('dd',{'style':'white-space:pre-wrap;overflow-wrap:anywhere'},humanValue(pair[1])));
+			});
+			return fields.length ? E('dl',{'class':'wanguard-event-details'},fields) : E('p',{},_('No additional human-readable details are available; the complete event remains available through Copy JSON.'));
 		}
 		function renderEvents(events) {
 			while (eventList.firstChild) eventList.removeChild(eventList.firstChild);
@@ -402,16 +519,21 @@ return view.extend({
 			shown.forEach(function(rec){
 				var stamp=Number(rec.sent_at_ms||rec.time_ms||rec.response_at_ms||0);
 				var result=rec.result||rec.reason||rec.activation_reason||rec.deactivation_reason||rec.error||'—';
-				var rtt=rec.rtt_ms>=0?rec.rtt_ms+' ms':'—';
-				rows.push(E('tr',{},[E('td',{},stamp?new Date(stamp).toLocaleString():_('Unknown time')),E('td',{},String(rec.event||_('Event')).replace(/_/g,' ')),E('td',{},String(result).replace(/_/g,' ')),E('td',{},rtt)]));
+			var rtt=rec.rtt_ms>=0?rttText(rec.rtt_ms):'—';
+			rows.push(E('tr',{},[E('td',{},stamp?new Date(stamp).toLocaleString():_('Unknown time')),E('td',{},eventLabel(rec.event,rec.reason||rec.activation_reason||rec.deactivation_reason)),E('td',{},String(result).replace(/_/g,' ')),E('td',{},rtt)]));
 			});
-			arpPanel.appendChild(shown.length?E('table',{'class':'table'},rows):E('p',{},_('No retained ARP events for the configured log level.')));
+		arpPanel.appendChild(shown.length?E('table',{'class':'table wanguard-table'},rows):E('p',{},_('No retained ARP events for the configured log level.')));
 			if(shown.length) {
 				var details=E('details',{},[E('summary',{},_('Technical details for recent ARP records'))]);
 				shown.forEach(function(rec){
-					var pairs=[];
-					Object.keys(rec).forEach(function(key){if(rec[key]&&typeof rec[key]==='object')Object.keys(rec[key]).forEach(function(sub){pairs.push(key.replace(/_/g,' ')+' / '+sub.replace(/_/g,' ')+': '+humanValue(rec[key][sub]));});else pairs.push(key.replace(/_/g,' ')+': '+humanValue(rec[key]));});
-					details.appendChild(E('details',{},[E('summary',{},(Number(rec.sent_at_ms||rec.time_ms||0)?new Date(Number(rec.sent_at_ms||rec.time_ms)).toLocaleString():_('Unknown time'))+' — '+String(rec.event||_('Event')).replace(/_/g,' ')),E('p',{},pairs.join(' · ')),copyControl(_('Copy event'),function(){return pairs.join('\n');}), ' ',copyControl(_('Copy JSON'),function(){return JSON.stringify(rec,null,2);})]));
+				var pairs=[
+					_('Interface: ')+(rec.device||'—'), _('Source: ')+(rec.source_ipv4||'—'), _('Gateway: ')+(rec.gateway_ipv4||'—'),
+					_('Gateway MAC: ')+(rec.reply_mac||rec.gateway_mac||'—'), _('Sequence: ')+(rec.sequence==null?'—':rec.sequence),
+					_('Query: ')+(rec.query_type||'—'), _('Sent: ')+(rec.sent_at_ms?new Date(Number(rec.sent_at_ms)).toLocaleString(): '—'),
+					_('Reply: ')+(rec.response_at_ms?new Date(Number(rec.response_at_ms)).toLocaleString(): '—'),
+					_('Result: ')+(rec.result||rec.error||rec.reason||'—'), _('Response time: ')+(rec.rtt_ms>=0?rttText(rec.rtt_ms):'—')
+				];
+				details.appendChild(E('details',{},[E('summary',{},(Number(rec.sent_at_ms||rec.time_ms||0)?new Date(Number(rec.sent_at_ms||rec.time_ms)).toLocaleString():_('Unknown time'))+' — '+eventLabel(rec.event,rec.reason||rec.activation_reason||rec.deactivation_reason)),E('p',{},pairs.join(' · ')),copyControl(_('Copy event'),function(){return pairs.join('\n');}), ' ',copyControl(_('Copy JSON'),function(){return JSON.stringify(rec,null,2);})]));
 				});
 				arpPanel.appendChild(details);
 			}
@@ -422,12 +544,13 @@ return view.extend({
 		var historyTab=E('div',{'data-tab':'history','data-tab-title':_('Events')},history);
 		var arpTab=E('div',{'data-tab':'arp','data-tab-title':_('ARP log')},arpPanel);
 		var settingsTab=E('div',{'data-tab':'settings','data-tab-title':_('Settings')});
-		poll.add(function(){return Promise.all([safeCall(callStatus,null),safeCall(callHistory,{events:[]}),safeCall(callArpLog,{records:[]})]).then(function(v){
+		refreshWanguardView = function(){return Promise.all([safeCall(callStatus,null),safeCall(callHistory,{events:[]}),safeCall(callArpLog,{records:[]})]).then(function(v){
 			var scrollTop=window.scrollY, statusOpen=captureOpenDetails(statusTab.firstChild), eventOpen=captureOpenDetails(eventList), arpOpen=captureOpenDetails(arpPanel);
 			var oldStatus=statusTab.firstChild, nextStatus=statusPanel(v[0],v[1].events||[]);
 			statusTab.replaceChild(nextStatus,oldStatus);current=nextStatus;updatePauseControls(v[0]);renderEvents(v[1].events||[]);renderArp(v[0],v[2],v[1].events||[]);
 			window.requestAnimationFrame(function(){restoreOpenDetails(nextStatus,statusOpen);restoreOpenDetails(eventList,eventOpen);restoreOpenDetails(arpPanel,arpOpen);window.scrollTo(window.scrollX,scrollTop);});
-		});});
+		});};
+		poll.add(function(){ return refreshWanguardView(); });
 		return m.render().then(function(settings){
 			settingsTab.appendChild(settings);
 			var tabs=E('div',{},[statusTab,pauseTab,historyTab,arpTab,settingsTab]);
