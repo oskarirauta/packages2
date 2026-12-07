@@ -1,12 +1,13 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wanguard
-PKG_VERSION:=0.9.6
+PKG_VERSION:=0.9.7
 PKG_RELEASE:=1
 
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard/releases/download/$(PKG_VERSION)
-PKG_HASH:=066a4927e40ef2974b34d3d83282092bbdc0f30bf8869d75db5612084ab97bb8
+PKG_SOURCE_PROTO:=git
+PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard.git
+PKG_SOURCE_VERSION:=e2e8b1e4c185eb16436e6716b842d891639cd842
+PKG_MIRROR_HASH:=1cf1e0430c4132be98916b800fe2be53ca264a68d752e5b56009b70ec2da5c16
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
@@ -39,7 +40,7 @@ exit 0
 endef
 
 define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) CXX="$(TARGET_CXX)" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -pthread -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS) -pthread" wanguardd
+	$(MAKE) -C $(PKG_BUILD_DIR) CXX="STAGING_DIR=$(STAGING_DIR) $(TOOLCHAIN_DIR)/bin/$(TARGET_CROSS)g++" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -pthread -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS) -pthread" wanguardd
 endef
 
 define Package/wanguard/install

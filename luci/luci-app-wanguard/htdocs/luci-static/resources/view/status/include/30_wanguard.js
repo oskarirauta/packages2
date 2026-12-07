@@ -18,6 +18,21 @@ function formatTime(timestamp) {
 	return timestamp ? new Date(Number(timestamp) * 1000).toLocaleString() : null;
 }
 
+function formatDuration(seconds) {
+	seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+	var hours = Math.floor(seconds / 3600);
+	var minutes = Math.floor((seconds % 3600) / 60);
+	var remainder = seconds % 60;
+	var parts = [];
+	if (hours)
+		parts.push(_('%d h').format(hours));
+	if (minutes)
+		parts.push(_('%d min').format(minutes));
+	if (remainder || !parts.length)
+		parts.push(_('%d s').format(remainder));
+	return parts.join(' ');
+}
+
 function latestEvent(events, types) {
 	for (var i = events.length - 1; i >= 0; i--) {
 		if (types.indexOf(events[i].type) !== -1)
@@ -77,7 +92,15 @@ return baseclass.extend({
 
 		row(_('Current diagnosis'), (status.state || _('Unknown')) + (status.confidence ? ' (' + status.confidence + ')' : ''));
 		row(_('Connectivity'), status.connectivity_state_stale ? connectivity + ' (' + _('last known') + ')' : connectivity);
-		row(_('Confirmed outages this session'), status.connectivity_losses || 0);
+		var outages = status.diagnostic_outages || {};
+		var coverage = status.coverage || {};
+		row(_('Confirmed diagnostic outages'), outages.confirmed_outages || 0);
+		row(_('Recovered diagnostic outages'), outages.recovered_outages || 0);
+		row(_('Active diagnostic outage'), outages.active_outage ? _('Yes — %s').format(formatDuration(outages.active_duration_seconds)) : _('No'));
+		row(_('Observed downtime'), formatDuration(outages.total_observed_downtime_seconds));
+		if (coverage.connectivity_availability_percent != null)
+			row(_('Measured availability'), Number(coverage.connectivity_availability_percent).toFixed(3) + '%');
+		row(_('Lifecycle loss transitions (thresholded)'), status.connectivity_losses || 0);
 
 		var arp = status.arp_keepalive || null;
 		if (arp)

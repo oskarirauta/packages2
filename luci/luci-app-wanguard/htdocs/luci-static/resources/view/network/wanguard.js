@@ -44,7 +44,24 @@ function copyControl(label, getText) {
 	} }, label), ' ', feedback ]);
 }
 
-function statusPanel(status) {
+function durationText(seconds) {
+	seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+	var days = Math.floor(seconds / 86400); seconds %= 86400;
+	var hours = Math.floor(seconds / 3600); seconds %= 3600;
+	var minutes = Math.floor(seconds / 60); seconds %= 60;
+	var parts = [];
+	if (days) parts.push(_('%d d').format(days));
+	if (hours) parts.push(_('%d h').format(hours));
+	if (minutes) parts.push(_('%d min').format(minutes));
+	if (!parts.length || seconds) parts.push(_('%d s').format(seconds));
+	return parts.join(' ');
+}
+
+function localTime(milliseconds) {
+	return milliseconds ? new Date(Number(milliseconds)).toLocaleString() : _('Unknown');
+}
+
+function statusPanel(status, eventHistory) {
 	if (!status)
 		return E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Current diagnosis')),
@@ -64,11 +81,21 @@ function statusPanel(status) {
 	var facts = status.checks || {};
 	var periodicity = status.periodicity || {};
 	var coverage = status.coverage || {};
-	var periodicityText = periodicity.outlier_count > 0 ? _('Spacing analysis found %d anomalous interval(s); temporal pattern alone does not establish a cause').format(periodicity.outlier_count) :
-		periodicity.status === 'regular_spacing_observed' ? _('Regular outage spacing observed; this does not identify a cause') :
-		periodicity.status === 'no_regular_spacing_observed' ? _('No regular outage spacing detected') : _('Not enough confirmed connectivity losses to assess spacing');
+	var outages = status.diagnostic_outages || {};
+	var statisticsWindows = status.statistics_windows || {};
+	var retainedEvents = Array.isArray(eventHistory) ? eventHistory : [];
+	var arpStatus = status.arp_keepalive || {};
+	var periodicityText = periodicity.status === 'possible_periodic_spacing' ? _('Possible periodic outage pattern (preliminary): %s average interval, %s variation; %d / %d confirmation events. Timing alone does not establish cause.').format(durationText(periodicity.mean_seconds), (Number(periodicity.variation_percent) || 0).toFixed(3) + '%', periodicity.event_count || 0, periodicity.minimum_events || 5) :
+		periodicity.status === 'confirmed_regular_spacing' ? _('Regular outage spacing confirmed from %d events: average %s, variation %s. Timing alone does not establish cause.').format(periodicity.event_count || 0, durationText(periodicity.mean_seconds), (Number(periodicity.variation_percent) || 0).toFixed(3) + '%') :
+		periodicity.status === 'irregular_spacing_observed' ? _('Sufficient events were observed; no regular spacing was detected.') :
+		_('Insufficient outage samples for a preliminary spacing estimate (%d / 3 events).').format(periodicity.event_count || 0);
 	var evidenceText = JSON.stringify(facts, null, 2);
-	var evidence = E('pre', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, evidenceText);
+	var evidenceRows = Object.keys(facts).map(function(key) {
+		var value = facts[key];
+		if (value && typeof value === 'object') value = JSON.stringify(value);
+		return E('tr', {}, [E('th', {}, key.replace(/_/g, ' ')), E('td', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, String(value))]);
+	});
+	var evidence = E('table', { 'class': 'table' }, evidenceRows);
 	var periodicityJson = JSON.stringify(periodicity, null, 2);
 	var coverageJson = JSON.stringify(coverage, null, 2);
 	var children = [
@@ -79,22 +106,71 @@ function statusPanel(status) {
 		E('p', {}, [E('strong', {}, _('State: ')), state]),
 		E('p', {}, [E('strong', {}, _('Confidence: ')), confidenceText]),
 		E('p', {}, status.reason || _('Waiting for the first check')),
-		E('p', {}, [E('strong', {}, _('Confirmed outage: ')), status.outage ? _('Yes') : _('No')]),
+		E('p', {}, [E('strong', {}, _('Current connection: ')), state]),
+		E('p', {}, [E('strong', {}, _('Active confirmed outage: ')), outages.active_outage ? _('Yes — %s so far').format(durationText(outages.active_duration_seconds)) : outages.unrecovered_incident ? _('Not currently confirmed; recovery has not been observed') : _('No')]),
+		E('p', {}, [E('strong', {}, _('Confirmed outages: ')), String(outages.confirmed_outages || 0), ' — ', _('recovered'), ': ', String(outages.recovered_outages || 0)]),
+		E('p', {}, [E('strong', {}, _('Observed downtime: ')), durationText(outages.total_observed_downtime_seconds || 0), ' — ', _('availability'), ': ', (Number(coverage.connectivity_availability_percent) || 0).toFixed(3), '%'] ),
+		E('p', {}, [E('strong', {}, _('Measurement coverage: ')), (Number(coverage.overall_measurement_coverage_percent) || 0).toFixed(2), '% — ', _('tracking'), ': ', durationText(coverage.tracking_elapsed_seconds || 0)]),
+		E('p', {}, [E('strong', {}, _('Latest outage: ')), localTime(outages.latest_outage_started_at_ms), outages.latest_outage_ended_at_ms ? ' — ' + localTime(outages.latest_outage_ended_at_ms) : outages.active_outage ? ' — ' + _('active') : '']),
+		E('p', {}, [E('strong', {}, _('ARP keepalive: ')), arpStatus.configured_mode || arpStatus.mode || _('unknown'), ' — ', arpStatus.active ? _('active') : arpStatus.state || _('inactive'), arpStatus.last_activation_reason ? ' — ' + _('reason: %s').format(arpStatus.last_activation_reason) : '']),
 		E('p', {}, [E('strong', {}, _('Monitoring: ')), status.paused ? _('Paused') : status.monitor_enabled ? _('Enabled') : _('Disabled in configuration')]),
 		E('p', {}, [E('strong', {}, _('Connectivity lifecycle: ')), lifecycleState]),
-		E('p', {}, [E('strong', {}, _('Session transitions: ')), _('Initial failures'), ': ' + (status.initial_connectivity_failures || 0) + ', ', _('Established'), ': ' + (status.connectivity_establishments || 0) + ', ', _('Later losses'), ': ' + (status.connectivity_losses || 0) + ', ', _('Restorations'), ': ' + (status.connectivity_restorations || 0)]),
+		E('p', {}, [E('strong', {}, _('Lifecycle threshold transitions (separate from outage totals): ')), _('Initial failure transitions'), ': ' + (status.initial_connectivity_failures || 0) + ', ', _('establishments'), ': ' + (status.connectivity_establishments || 0) + ', ', _('later loss transitions'), ': ' + (status.connectivity_losses || 0) + ', ', _('restorations'), ': ' + (status.connectivity_restorations || 0)]),
+		E('p', {}, [E('strong', {}, _('Average completed outage: ')), durationText(outages.average_completed_duration_seconds || 0), ' — ', _('shortest'), ': ', durationText(outages.shortest_completed_duration_seconds || 0), ' — ', _('longest'), ': ', durationText(outages.longest_completed_duration_seconds || 0)]),
+		E('p', { 'class': 'cbi-value-description' }, _('Outage totals cover the current daemon session. Persistent event history is separately bounded by its configured path and retention limits.')),
 		E('h4', {}, _('Observed evidence')),
 		copyControl(_('Copy evidence'), function() { return evidenceText; }),
 		evidence,
+		E('details', {}, [E('summary', {}, _('Advanced check JSON')), E('pre', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, evidenceText)]),
 		E('h4', {}, _('Outage timing pattern')),
 		E('p', {}, periodicityText),
+		E('p', {}, [E('strong', {}, _('Median interval: ')), durationText(periodicity.median_seconds || 0), ' — ', _('standard deviation'), ': ', durationText(periodicity.standard_deviation_seconds || 0), ' — ', _('intervals'), ': ', String(periodicity.interval_count || 0), ' — ', _('outliers'), ': ', String(periodicity.outlier_count || 0)]),
+		E('details', {}, [E('summary', {}, _('Observed confirmed outage intervals')), E('ul', {}, (outages.recent_incidents || []).slice(-100).map(function(item) {
+			return E('li', {}, [localTime(item.started_at_ms), ' — ', item.recovered ? localTime(item.ended_at_ms) : _('still active / recovery not observed'), ' — ', durationText(item.observed_duration_seconds), ' — ', item.diagnosis || _('unknown diagnosis')]);
+		}))]),
 		copyControl(_('Copy periodicity'), function() { return periodicityJson; }),
-		E('pre', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, periodicityJson),
+		E('details', {}, [E('summary', {}, _('Advanced periodicity JSON')), E('pre', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, periodicityJson)]),
 		E('h4', {}, _('Session coverage')),
 		copyControl(_('Copy coverage'), function() { return coverageJson; }),
-		E('pre', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, coverageJson),
+		E('details', {}, [E('summary', {}, _('Advanced coverage JSON')), E('pre', { 'style': 'white-space:pre-wrap;overflow-wrap:anywhere' }, coverageJson)]),
+		E('h4', {}, _('Availability by time window')),
+		E('p', { 'class': 'cbi-value-description' }, _('Window statistics use available daemon coverage and retained outage records. A truncated-history flag means older detail is no longer available.')),
+		E('table', { 'class': 'table' }, [
+			E('tr', {}, [E('th', {}, _('Window')), E('th', {}, _('Measured')), E('th', {}, _('Availability')), E('th', {}, _('Confirmed outages')), E('th', {}, _('Downtime')), E('th', {}, _('History'))]),
+			['1h','12h','24h','7d','all'].map(function(key) {
+				var w = statisticsWindows[key] || {};
+				return E('tr', {}, [E('td', {}, key), E('td', {}, durationText(w.actual_tracking_seconds || 0) + ' (' + (Number(w.measurement_coverage_percent) || 0).toFixed(1) + '%)'), E('td', {}, (Number(w.connectivity_availability_percent) || 0).toFixed(3) + '%'), E('td', {}, String(w.confirmed_outages || 0) + ' / ' + String(w.recovered_outages || 0) + (w.active_outage ? ' + ' + _('active') : '')), E('td', {}, durationText(w.confirmed_downtime_seconds || 0)), E('td', {}, w.history_truncated ? _('Truncated') : _('Available'))]);
+			})
+		]),
 		E('p', {}, [E('strong', {}, _('Recovery phase: ')), status.recovery_phase || 'idle'])
 	];
+	children.splice(8, 0, copyControl(_('Copy operator report'), function() {
+		var lines = [
+			'Wanguard WAN diagnostic report',
+			'Current diagnosis: ' + state + ' (' + confidence + ') — ' + (status.reason || ''),
+			'Monitor started: ' + startedAt + '; elapsed: ' + durationText(status.uptime_seconds || 0),
+			'Confirmed outages in this daemon session: ' + (outages.confirmed_outages || 0) + '; recovered: ' + (outages.recovered_outages || 0),
+			'Observed downtime: ' + durationText(outages.total_observed_downtime_seconds || 0) + '; availability: ' + ((Number(coverage.connectivity_availability_percent) || 0).toFixed(3)) + '%',
+			'Measurement coverage: ' + ((Number(coverage.overall_measurement_coverage_percent) || 0).toFixed(2)) + '%; unknown/unmeasured: ' + durationText(coverage.unknown_or_unmeasured_seconds || 0),
+			'Periodicity: ' + (periodicity.status || 'unknown') + '; events=' + (periodicity.event_count || 0) + '; mean=' + durationText(periodicity.mean_seconds || 0) + '; median=' + durationText(periodicity.median_seconds || 0) + '; variation=' + ((Number(periodicity.variation_percent) || 0).toFixed(3)) + '%',
+		'ARP keepalive: mode=' + (arpStatus.configured_mode || arpStatus.mode || 'unknown') + '; state=' + (arpStatus.state || 'unknown') + '; active=' + (!!arpStatus.active) + '; reason=' + (arpStatus.last_activation_reason || 'none') + '; interface=' + (arpStatus.device || 'unknown') + '; gateway=' + (arpStatus.gateway_ipv4 || 'unknown') + '; source=' + (arpStatus.source_ipv4 || 'unknown') + '; interval=' + (arpStatus.interval_seconds || 0) + 's; hold_remaining=' + (arpStatus.automatic_remaining_seconds || 0) + 's; sent=' + (arpStatus.requests_sent || 0) + '; replies=' + (arpStatus.responses_received || 0) + '; timeouts=' + (arpStatus.timeouts || 0) + '; errors=' + (arpStatus.errors || 0) + '; last_reply=' + localTime(arpStatus.last_valid_response_at_ms) + '; error=' + (arpStatus.last_error || 'none'),
+			'Observed outage incidents:'
+		];
+		(outages.recent_incidents || []).forEach(function(item) {
+			lines.push('  ' + localTime(item.started_at_ms) + ' — ' + (item.recovered ? localTime(item.ended_at_ms) : 'not recovered') + '; ' + durationText(item.observed_duration_seconds) + '; ' + (item.diagnosis || 'unknown'));
+		});
+		retainedEvents.filter(function(ev) { return ev.type === 'diagnostic_outage_started'; }).forEach(function(ev) {
+			lines.push('Outage evidence at ' + (ev.time ? new Date(Number(ev.time) * 1000).toLocaleString() : 'unknown time') + ': ' + JSON.stringify(ev.observations || {}));
+		});
+		(arpStatus.activity_periods || []).forEach(function(period) {
+			lines.push('ARP-active interval: ' + localTime(period.started_at_ms) + ' — ' + localTime(period.ended_at_ms) + '; reason=' + (period.activation_reason || 'unknown') + '; device=' + (period.device || 'unknown') + '; gateway=' + (period.gateway_ipv4 || 'unknown') + '; requests=' + (period.requests_sent || 0) + '; replies=' + (period.responses_received || 0));
+		});
+		if (arpStatus.current_activity_period)
+			lines.push('ARP-active interval currently open since ' + localTime(arpStatus.current_activity_period.started_at_ms) + '; reason=' + (arpStatus.current_activity_period.activation_reason || 'unknown'));
+		lines.push('Evidence and timing are observations, not proof of fault location or causality.');
+		lines.push('Probe facts: ' + JSON.stringify(facts));
+		return lines.join('\n');
+	}));
 	if (status.paused)
 		children.splice(7, 0, E('p', {}, [E('strong', {}, _('Pause: ')), status.pause_reason || _('No reason supplied'), ' — ', status.pause_duration_seconds ? _('automatic resume in %d seconds').format(status.pause_remaining_seconds || 0) : _('until manually resumed')]));
 	children.splice(4, 0, E('p', {}, [E('strong', {}, _('Last completed check: ')), lastCheckAt, lastCheckAge, status.last_check_available ? ' — ' + status.last_check_diagnosis + ' (' + status.last_check_confidence + ')' : '']));
@@ -138,7 +214,7 @@ return view.extend({
 		ap.description=_('The backend only accepts paths under /tmp or /var/log. The default uses RAM-backed /tmp.');
 		var ab=ak.option(form.Value,'log_max_bytes',_('ARP log size limit (bytes)')); ab.datatype='range(8192,1048576)'; logDependencies.forEach(function(d){ab.depends(d);});
 		var ast=ak.option(form.Value,'slow_threshold_ms',_('Slow ARP response threshold (ms)')); ast.datatype='range(10,10000)'; logDependencies.forEach(function(d){ast.depends(d);});
-		var current=statusPanel(data[1]);
+		var current=statusPanel(data[1],data[2].events||[]);
 		var pauseDuration=E('input',{'type':'number','min':'0','max':'604800','value':'0','class':'cbi-input-text'});
 		var pauseReason=E('input',{'type':'text','maxlength':'160','value':'Planned maintenance','class':'cbi-input-text'});
 		var pauseMessage=E('span',{},'');
@@ -224,7 +300,7 @@ return view.extend({
 		var historyTab=E('div',{'data-tab':'history','data-tab-title':_('Events')},history);
 		var arpTab=E('div',{'data-tab':'arp','data-tab-title':_('ARP log')},arpPanel);
 		var settingsTab=E('div',{'data-tab':'settings','data-tab-title':_('Settings')});
-		poll.add(function(){return Promise.all([safeCall(callStatus,null),safeCall(callHistory,{events:[]}),safeCall(callArpLog,{records:[]})]).then(function(v){statusTab.replaceChild(statusPanel(v[0]),current);current=statusTab.firstChild;updatePauseControls(v[0]);renderEvents(v[1].events||[]);renderArp(v[0],v[2],v[1].events||[]);});});
+		poll.add(function(){return Promise.all([safeCall(callStatus,null),safeCall(callHistory,{events:[]}),safeCall(callArpLog,{records:[]})]).then(function(v){statusTab.replaceChild(statusPanel(v[0],v[1].events||[]),current);current=statusTab.firstChild;updatePauseControls(v[0]);renderEvents(v[1].events||[]);renderArp(v[0],v[2],v[1].events||[]);});});
 		return m.render().then(function(settings){
 			settingsTab.appendChild(settings);
 			var tabs=E('div',{},[statusTab,pauseTab,historyTab,arpTab,settingsTab]);
