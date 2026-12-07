@@ -1,6 +1,6 @@
 # INTREPID Wanguard integration
 
-Wanguard 0.9.9 keeps the conclusive-outage, condition-aware periodicity,
+Wanguard 0.9.10 keeps the conclusive-outage, condition-aware periodicity,
 persistent coverage and ARP diagnostics introduced earlier. It adds
 reference-style ARP neighbor discovery, explicit monitoring sessions and
 history reset controls, and a more compact LuCI presentation. The separately
@@ -37,6 +37,7 @@ and `full` records individual requests and results.
 config arp_keepalive 'keepalive'
         option mode 'automatic'
         option interval '1'
+        option requests_per_cycle '1'
         option automatic_hold '1800'
         option log_level 'anomalies'
         option log_path '/tmp/wanguard-arp.log'
