@@ -943,7 +943,7 @@ return view.extend({
 				}
 				if (isCycle && children.length) {
 					var childRows=[E('tr',{},[E('th',{},_('Request')),E('th',{},_('Result')),E('th',{},_('Query type')),E('th',{},_('RTT'))])];
-					children.forEach(function(q){childRows.push(E('tr',{},[E('td',{},String(q.cycle_index||q.sequence||'—')),E('td',{},humanizeLogValue(q.result||q.error||_('Unknown'))),E('td',{},q.query_type||_('Unknown')),E('td',{},q.rtt_ms!=null&&Number(q.rtt_ms)>=0?rttText(q.rtt_ms):'—') ]));});
+					children.forEach(function(q){childRows.push(E('tr',{},[E('td',{},String(q.cycle_index||q.sequence||'—')),E('td',{},humanizeLogValue(q.result||q.error||_('Unknown'))),E('td',{},q.query_type?humanizeLogValue(q.query_type):_('Unknown')),E('td',{},q.rtt_ms!=null&&Number(q.rtt_ms)>=0?rttText(q.rtt_ms):'—') ]));});
 					details.push(E('div',{'class':'wanguard-cycle-table'},[E('h5',{},_('Individual requests')),E('table',{'class':'table wanguard-table'},childRows)]));
 				}
 				if (detailFields.length) details.push(E('dl',{'class':'wanguard-arp-event-details'},detailFields));

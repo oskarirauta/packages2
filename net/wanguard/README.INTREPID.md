@@ -1,6 +1,6 @@
 # INTREPID Wanguard integration
 
-Wanguard 0.9.14 retains the conclusive-outage, condition-aware periodicity,
+Wanguard 0.9.15 retains the conclusive-outage, condition-aware periodicity,
 persistent coverage and ARP diagnostics introduced earlier. It adds
 reference-style ARP neighbor discovery, explicit monitoring sessions and
 history reset controls, and a more compact LuCI presentation. The separately
