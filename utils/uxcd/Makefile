@@ -1,14 +1,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=uxcd
-PKG_VERSION:=3.6.5
+PKG_VERSION:=3.6.6
 PKG_RELEASE:=1
 
 # The release tarball is built recursively (submodules included) by the repo's
 # release workflow, so it carries the vendored C++ libraries and docker2uxcd.
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/oskarirauta/$(PKG_NAME)/releases/download/$(PKG_VERSION)/
-PKG_HASH:=5ace5a0659dbb4e9981cf40fb51f7a9a560fca6857473d12cc890540b2db73e2
+PKG_HASH:=4057b13436caa2258358323b750e1ef4efeeb98e0f7675b627fab12b36e46570
 
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
