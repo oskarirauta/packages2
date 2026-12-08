@@ -383,7 +383,7 @@ function statusPanel(status, eventHistory, pauseControls) {
 	if (!status)
 		return E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Connection overview')),
-			E('p', {}, _('Wanguard daemon is unavailable. Start the service to view live status.'))
+			E('p', { 'class': 'cbi-value-description' }, _('Wanguard daemon is unavailable. Start the service to view live status.'))
 		]);
 
 	var state = status.state || 'starting';
@@ -490,10 +490,10 @@ function statusPanel(status, eventHistory, pauseControls) {
 			'Reason: ' + (arp.active ? (arp.activation_reason || 'unknown') : (arp.reason || 'none'))
 		].join('\n'); }), ' ',
 		copyControl(_('Copy JSON'), function() { return JSON.stringify({ status: status, statistics_windows: windows, events: eventHistory || [] }, null, 2); }),
-			E('div', { 'class': 'wanguard-history-controls' }, [
+			E('div', { 'class': 'wanguard-history-controls' + (status.paused ? ' wanguard-history-controls-paused' : '') }, [
 			E('h4', {}, _('Monitoring history')),
 			E('div', {}, [
-			E('p', {}, _('Start new session keeps previous history and begins a separate session view. Reset all deletes Wanguard history and keeps its configuration and current keepalive activity.')),
+			E('p', {}, status.paused ? _('Reset all deletes Wanguard history but preserves configuration and current keepalive activity.') : _('Start new session keeps previous history and begins a separate session view. Reset all deletes Wanguard history and keeps its configuration and current keepalive activity.')),
 			(function() { var feedback = E('span', { 'aria-live': 'polite' }, ''); return E('span', {}, [
 				E('button', { 'class': 'cbi-button cbi-button-neutral', 'type': 'button', 'style': status.paused ? 'display:none' : '', 'click': function() { callStartSession().then(function(r) { feedback.textContent = r && r.ok ? _('New monitoring session started') : (r && r.error || _('Unable to start session')); if (r && r.ok) { selectedWindow = 'session'; if (refreshWanguardView) refreshWanguardView(); } }); } }, _('Start new session')),
 				' ', E('button', { 'class': 'cbi-button cbi-button-negative', 'type': 'button', 'click': function() { if (!window.confirm(_('Permanently delete all Wanguard monitoring history? Configuration and current keepalive activity will be preserved.'))) return; callResetHistory().then(function(r) { feedback.textContent = r && r.ok ? _('Monitoring history reset') : (r && r.error || _('Unable to reset history')); if (r && r.ok) { selectedWindow = 'session'; if (refreshWanguardView) refreshWanguardView(); } }); } }, _('Reset all')),
@@ -540,7 +540,7 @@ function statusPanel(status, eventHistory, pauseControls) {
 	}
 	var hasArpEvidence = hasArpPeriods || arp.active || Number(arp.requests_sent || 0) > 0 || Number(arp.rtt_sample_count || 0) > 0;
 	if (hasArpEvidence) {
-		analysisRows.push(E('div', { 'class': 'wanguard-section-heading' }, [E('h4', {}, _('ARP keepalive analysis')), wanguardUI.stateBadge(arp.active ? _('Active') : stateLabel(arp.state || 'inactive'), arp.active ? 'active' : arp.state || 'inactive')]));
+		analysisRows.push(E('div', { 'class': 'wanguard-section-heading wanguard-arp-analysis-heading' }, [E('h4', {}, _('ARP keepalive analysis')), wanguardUI.stateBadge(arp.active ? _('Active') : stateLabel(arp.state || 'inactive'), arp.active ? 'active' : arp.state || 'inactive')]));
 		analysisRows.push(E('p', {}, [modeLabel(arp.configured_mode || arp.mode), ' · ', _('%s requests').format(String(arp.requests_sent || 0)), ' · ', _('%s replies').format(String(arp.responses_received || 0))]));
 		analysisRows.push(E('p', { 'class': 'cbi-value-description' }, [_('Current daemon session: '), _('timeouts %s; errors %s').format(String(arp.timeouts || 0), String(arp.errors || 0)), ' · ', reasonText(arp.active ? arp.activation_reason : arp.reason)]));
 		if (Number(arp.rtt_sample_count || 0) > 0)
@@ -563,7 +563,7 @@ function statusPanel(status, eventHistory, pauseControls) {
 	});
 	if (Number(arpComparison.unclassified_seconds || 0) > 0.05)
 		arpComparisonRows.push(E('tr', {}, [E('td', {}, _('ARP context unknown')), E('td', {}, _('Unknown')), E('td', {}, '—'), E('td', {}, _('Unknown')), E('td', {}, _('Unknown')), E('td', {}, _('Unknown'))]));
-	if (hasArpPeriods || hasOutages) analysisRows.push(E('table', { 'class': 'table wanguard-table' }, arpComparisonRows), E('p', {'class':'cbi-value-description'}, _('* Outage starts are counted from the bounded retained incident sample. Time, downtime and coverage come from persisted ARP-context coverage; correlation does not prove a causal effect.')));
+	if (hasArpPeriods || hasOutages) analysisRows.push(E('table', { 'class': 'table wanguard-table' }, arpComparisonRows), E('p', {'class':'cbi-value-description'}, _('Outage starts are counted from the bounded retained incident sample. Time, downtime and coverage come from persisted ARP-context coverage; correlation does not prove a causal effect.')));
 	analysisRows.push(copyControl(_('Copy operator report'), function() {
 		var selectedIncidents = incidents.slice().reverse();
 		var starts = (eventHistory || []).filter(function(e) { return e.type === 'diagnostic_outage_started'; });
@@ -764,7 +764,8 @@ return view.extend({
 				return widget;
 			};
 		}
-		add('monitoring', form.Flag, 'enabled', _('Enable monitoring'));
+		var enableMonitoring=add('monitoring', form.Flag, 'enabled', _('Enable monitoring'));
+		enableMonitoring.description=_('Disabling monitoring does not stop the Wanguard daemon. ARP keepalive operates independently according to its configured mode.');
 		add('monitoring', form.Value, 'interface', _('Logical WAN interface'));
 		[
 			['startup_grace',_('Soft start grace period (seconds)'),0,1800],
