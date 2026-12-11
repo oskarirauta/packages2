@@ -9,6 +9,7 @@ PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 include $(INCLUDE_DIR)/package.mk
 
 define Package/initramfs-tool
+  HIDDEN:=1
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=initramfs utility

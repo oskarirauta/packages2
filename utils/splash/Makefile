@@ -28,6 +28,7 @@ endif
 include $(INCLUDE_DIR)/package.mk
 
 define Package/splash
+  HIDDEN:=1
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Boot splash
@@ -52,6 +53,7 @@ define Package/splash-files/description
 endef
 
 define Package/splash-static
+  HIDDEN:=1
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Boot splash (static build)
@@ -65,6 +67,7 @@ define Package/splash-static/description
 endef
 
 define Package/splash-init
+  HIDDEN:=1
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Boot splash initscript
