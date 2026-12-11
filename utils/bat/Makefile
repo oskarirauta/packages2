@@ -2,27 +2,31 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=bat
 PKG_VERSION:=0.27.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/sharkdp/bat/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=e7da57c30a7bf3c731bbc95d0be29ef14bab9e26ef8f0871df8ccaee241678dc
+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
+PKG_SOURCE_URL:=@OPENWRT
+PKG_HASH:=7dea20dff86b47a8505a4f68205a6b7afd1596cbe0326f1cad139e9c23c79ced
+
+PKG_SOURCE_PROTO:=cargo-vendor-github
+PKG_VENDOR_REPO:=sharkdp/bat
+PKG_VENDOR_TAG:=v$(PKG_VERSION)
+PKG_VENDOR_HASH:=e7da57c30a7bf3c731bbc95d0be29ef14bab9e26ef8f0871df8ccaee241678dc
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT Apache-2.0
 PKG_LICENSE_FILES:=LICENSE-MIT LICENSE-APACHE
 
-PKG_BUILD_DEPENDS:=rust/host
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+include $(INCLUDE_DIR)/rust-package.mk
 
 define Package/bat
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=A cat clone with syntax highlighting and Git integration
-  DEPENDS:=$(RUST_ARCH_DEPENDS) +zlib +oniguruma
+  DEPENDS:=$(RUST_PKG_DEPENDS) +zlib +oniguruma
   URL:=https://github.com/sharkdp/bat
 endef
 
@@ -35,7 +39,7 @@ endef
 define Build/Compile
 	+$(CARGO_PKG_VARS) \
 	RUSTONIG_SYSTEM_LIBONIG=1 \
-	cargo install -v \
+	$(CARGO) install -v \
 		--profile $(CARGO_PKG_PROFILE) \
 		--root $(PKG_INSTALL_DIR) \
 		--path "$(PKG_BUILD_DIR)" \

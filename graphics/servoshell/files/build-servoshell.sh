@@ -104,12 +104,17 @@ if [ -z "${cache_hash}" ] && [ -s "${MOZJS_ARCHIVE_IN_BUILD}" ]; then
 	read -r cached_key cached_hash < "${cache_key_file}"
 fi
 
-# mozjs-sys is downloaded from the lockfile into Cargo's source cache. Patch
-# only its bindgen argument forwarding for this build, then restore the cached
-# upstream source on every normal exit path. This keeps the adaptation in the
-# package feed and avoids mutating build_dir or staging_dir by hand.
-"${CARGO}" fetch --locked --manifest-path "${PKG_BUILD_DIR}/ports/servoshell/Cargo.toml"
-mozjs_sys_build=$(find "${CARGO_HOME}/registry/src" -path "*/mozjs_sys-${MOZJS_SYS_VERSION}/build.rs" -print -quit)
+# Patch only the lockfile-selected mozjs-sys source for this build, then
+# restore it on every normal exit path. Prefer the package's immutable vendor
+# tree; retain the registry-source fallback for older source archives.
+"${CARGO}" fetch --locked --offline --manifest-path "${PKG_BUILD_DIR}/ports/servoshell/Cargo.toml"
+mozjs_sys_build=
+if [ -d "${PKG_BUILD_DIR}/vendor" ]; then
+	mozjs_sys_build=$(find "${PKG_BUILD_DIR}/vendor" -path "*/mozjs_sys-${MOZJS_SYS_VERSION}/build.rs" -print -quit)
+fi
+if [ -z "${mozjs_sys_build}" ] && [ -d "${CARGO_HOME}/registry/src" ]; then
+	mozjs_sys_build=$(find "${CARGO_HOME}/registry/src" -path "*/mozjs_sys-${MOZJS_SYS_VERSION}/build.rs" -print -quit)
+fi
 test -n "${mozjs_sys_build}"
 mozjs_sys_dir=$(dirname "${mozjs_sys_build}")
 mozjs_sys_backup="${PKG_BUILD_DIR}/tmp/mozjs-sys-build.rs.upstream"
@@ -123,6 +128,7 @@ patch --silent -d "${mozjs_sys_dir}" -p1 < "${MOZJS_SYS_PATCH}"
 
 set -- install -v \
 	--profile release \
+	--offline \
 	--root "${PKG_INSTALL_DIR}" \
 	--path "${PKG_BUILD_DIR}/ports/servoshell" \
 	--features "${CARGO_FEATURES}" \

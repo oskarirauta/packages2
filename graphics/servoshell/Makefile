@@ -2,29 +2,32 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=servoshell
 PKG_VERSION:=0.6.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
-PKG_SOURCE:=v$(PKG_VERSION).tar.gz
-PKG_SOURCE_URL:=https://github.com/servo/servo/archive/refs/tags
-PKG_HASH:=6ebdae5bcf72bc00b6d3db5bdf1fe029acd66d8af67d895153b38fc139da289f
-PKG_SOURCE_SUBDIR:=servo-$(PKG_VERSION)
+PKG_SOURCE:=servoshell-$(PKG_VERSION)-vendor.tar.zst
+PKG_SOURCE_URL:=@OPENWRT
+PKG_HASH:=f171e522c94e7b3dda344c2f7f585f399e8d9db517048fd6a8f2ceb1c20ffbdd
+PKG_SOURCE_PROTO:=cargo-vendor-github
+PKG_VENDOR_REPO:=servo/servo
+PKG_VENDOR_TAG:=v$(PKG_VERSION)
+PKG_VENDOR_HASH:=6ebdae5bcf72bc00b6d3db5bdf1fe029acd66d8af67d895153b38fc139da289f
 PKG_BUILD_DIR:=$(BUILD_DIR)/servo-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MPL-2.0
 PKG_LICENSE_FILES:=LICENSE
-PKG_BUILD_DEPENDS:=rust/host llvm/host python3/host
+PKG_BUILD_DEPENDS:=llvm/host python3/host
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
+include $(INCLUDE_DIR)/rust-package.mk
 
 # Servo's pinned SpiderMonkey crate has no musl x86_64 release archive.
 # Build it from its crate-bundled ESR153 sources and cache only a target/toolchain
 # matched archive in DL_DIR for reuse across Servoshell frontend rebuilds.
 MOZJS_SYS_VERSION:=153.3.0-0
 ACCESSKIT_WINIT_VERSION:=0.32.2
-MOZJS_CACHE:=$(DL_DIR)/mozjs-$(MOZJS_SYS_VERSION)-$(RUSTC_TARGET_ARCH)-gcc$(GCC_VERSION)-rust1.96.0.tar.gz
+MOZJS_CACHE:=$(DL_DIR)/mozjs-$(MOZJS_SYS_VERSION)-$(RUSTC_TARGET_ARCH)-gcc$(GCC_VERSION)-rust$(RUST_VERSION).tar.gz
 MOZJS_CACHE_KEY:=$(MOZJS_CACHE).key
 MOZJS_ARCHIVE_IN_BUILD:=$(PKG_BUILD_DIR)/target/libmozjs-$(RUSTC_TARGET_ARCH).tar.gz
 MOZJS_CLANG_DIR:=$(STAGING_DIR_HOST)/llvm-mesa-22.1.5.$(HOST_OS)-$(HOST_ARCH)
@@ -45,7 +48,7 @@ define Package/servoshell
   SUBMENU:=Wayland
   TITLE:=Servo demonstration browser shell
   URL:=https://servo.org/
-  DEPENDS:=$(RUST_ARCH_DEPENDS) +ca-certificates +fontconfig +glib2 +gstreamer1-libs +gst1-plugins-base +gst1-plugins-good +libfreetype +libgst1app +libgst1audio +libgst1gl +libgst1play +libgst1sdp +libgst1video +libgst1webrtc +libgstreamer1 +libmesa +libstdcpp +libudev-zero +libwayland +libxkbcommon
+  DEPENDS:=$(RUST_PKG_DEPENDS) +ca-certificates +fontconfig +glib2 +gstreamer1-libs +gst1-plugins-base +gst1-plugins-good +libfreetype +libgst1app +libgst1audio +libgst1gl +libgst1play +libgst1sdp +libgst1video +libgst1webrtc +libgstreamer1 +libmesa +libstdcpp +libudev-zero +libwayland +libxkbcommon
 endef
 
 define Package/servoshell/description
@@ -66,14 +69,14 @@ define Build/Compile
 		TARGET_CPPFLAGS='$(TARGET_CPPFLAGS)' \
 		BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_musl='--target=$(MOZJS_TARGET_TRIPLE) -nostdinc -resource-dir=$(MOZJS_CLANG_DIR)/lib/clang/22 -isystem $(MOZJS_CLANG_DIR)/lib/clang/22/include -isystem $(MOZJS_CXX_INCLUDE) -isystem $(MOZJS_CXX_TARGET_INCLUDE) -isystem $(MOZJS_CXX_BACKWARD_INCLUDE) -isystem $(MOZJS_GCC_INCLUDE) -isystem $(MOZJS_TARGET_INCLUDE) -isystem $(MOZJS_TARGET_SYSROOT_INCLUDE) -isystem $(STAGING_DIR)/usr/include' \
 		TARGET_STRIP='$(TARGET_STRIP)' \
-		RUSTC='$(STAGING_DIR)/host/bin/rustc' \
-		CARGO='$(STAGING_DIR)/host/bin/cargo' \
+		RUSTC='$(RUSTC)' \
+		CARGO='$(CARGO)' \
 		CARGO_PROFILE_RELEASE_STRIP=debuginfo \
 		CARGO_INCREMENTAL=0 \
 		TMPDIR='$(PKG_BUILD_DIR)/tmp' \
 		RUSTUP_TOOLCHAIN=none \
 		MOZJS_SYS_VERSION='$(MOZJS_SYS_VERSION)' \
-		MOZJS_SOURCE_HASH='$(PKG_HASH)' \
+		MOZJS_SOURCE_HASH='$(PKG_VENDOR_HASH)' \
 		MOZJS_CACHE='$(MOZJS_CACHE)' \
 		MOZJS_ARCHIVE_IN_BUILD='$(MOZJS_ARCHIVE_IN_BUILD)' \
 		MOZJS_CLANG='$(MOZJS_CLANG_DIR)/bin/clang' \
