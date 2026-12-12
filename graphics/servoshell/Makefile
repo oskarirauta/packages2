@@ -94,11 +94,16 @@ endef
 # feature selection is visible to Cargo's resolver.
 ACCESSKIT_WINIT_CRATE:=$(CURDIR)/files/accesskit_winit-$(ACCESSKIT_WINIT_VERSION).crate
 
+# These vendored mozjs glue crates include upstream Cargo.lock files for the
+# wider mozjs workspace. Their cbindgen build scripts run Cargo metadata as
+# standalone packages, so discard those locks and resolve from Servo's vendor
+# tree; remove the corresponding checksum entries as well.
 define Servoshell/PrepareVendor
-	mkdir -p $(PKG_BUILD_DIR)/vendor/accesskit_winit-$(ACCESSKIT_WINIT_VERSION)
+	mkdir -p $(PKG_BUILD_DIR)/patched/accesskit_winit-$(ACCESSKIT_WINIT_VERSION)
 	echo '1fe9a94394896352cc4660ca2288bd4ef883d83238853c038b44070c8f134313  $(ACCESSKIT_WINIT_CRATE)' | sha256sum -c -
-	tar -xzf $(ACCESSKIT_WINIT_CRATE) --strip-components=1 -C $(PKG_BUILD_DIR)/vendor/accesskit_winit-$(ACCESSKIT_WINIT_VERSION)
-	patch --silent -d $(PKG_BUILD_DIR)/vendor/accesskit_winit-$(ACCESSKIT_WINIT_VERSION) -p1 < $(CURDIR)/files/accesskit-winit-no-x11-default.patch
+	tar -xzf $(ACCESSKIT_WINIT_CRATE) --strip-components=1 -C $(PKG_BUILD_DIR)/patched/accesskit_winit-$(ACCESSKIT_WINIT_VERSION)
+	patch --silent -d $(PKG_BUILD_DIR)/patched/accesskit_winit-$(ACCESSKIT_WINIT_VERSION) -p1 < $(CURDIR)/files/accesskit-winit-no-x11-default.patch
+	$(STAGING_DIR_HOST)/bin/python3 $(CURDIR)/files/prune-mozjs-locks.py $(PKG_BUILD_DIR)/vendor
 endef
 Hooks/Prepare/Post += Servoshell/PrepareVendor
 

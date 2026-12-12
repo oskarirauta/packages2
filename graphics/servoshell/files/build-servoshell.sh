@@ -126,6 +126,11 @@ restore_patched_cargo_sources() {
 trap restore_patched_cargo_sources EXIT HUP INT TERM
 patch --silent -d "${mozjs_sys_dir}" -p1 < "${MOZJS_SYS_PATCH}"
 
+# zbus-lockstep's proc macro otherwise finds the vendor/xml directory from the
+# macro crate's manifest, which lacks AT-SPI's signal definitions.
+LOCKSTEP_XML_PATH="${PKG_BUILD_DIR}/vendor/atspi-common/xml"
+export LOCKSTEP_XML_PATH
+
 set -- install -v \
 	--profile release \
 	--offline \

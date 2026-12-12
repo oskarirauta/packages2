@@ -4,4 +4,4 @@
  #
  # [patch."https://github.com/servo/<repository>"]
  # <crate> = { path = "/path/to/local/checkout" }
-+accesskit_winit = { path = "vendor/accesskit_winit-0.32.2" }
++accesskit_winit = { path = "patched/accesskit_winit-0.32.2" }

@@ -1,0 +1,15 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -9,1 +9,11 @@
+-exclude = [".cargo", "support/crown"]
++exclude = [
++    ".cargo",
++    "support/crown",
++    # These vendored SpiderMonkey glue crates call cbindgen, which runs
++    # cargo metadata from each crate directory as a standalone package.
++    "vendor/mozjs_collator_glue",
++    "vendor/mozjs_locale_glue",
++    "vendor/mozjs_normalizer_glue",
++    "vendor/mozjs_properties_glue",
++    "vendor/mozjs_unicode_bidi_ffi",
++]

@@ -1,0 +1,11 @@
+--- a/vendor/zbus-lockstep-macros/src/lib.rs
++++ b/vendor/zbus-lockstep-macros/src/lib.rs
+@@ -144,7 +144,7 @@ pub fn validate(args: TokenStream, input: TokenStream) -> TokenStream {
+             continue;
+         }
+ 
+-        if entry.path().extension().expect("File has no extension.") == "xml" {
++        if entry.path().extension().map(|ext| ext == "xml").unwrap_or(false) {
+             let xml =
+                 std::fs::read_to_string(entry.path()).expect("Unable to read XML file to string");
+             xml_files.insert(entry.path().clone(), xml);
