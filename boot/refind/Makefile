@@ -86,7 +86,7 @@ define Package/refind/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/refind/drivers_$(TIANO_ARCH)/*.efi $(1)/usr/share/refind/drivers_$(TIANO_ARCH)/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/refind/tools_$(TIANO_ARCH)/*.efi $(1)/usr/share/refind/tools_$(TIANO_ARCH)/
 
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/refind/refind.conf-sample $(1)/usr/share/refind/
+	$(INSTALL_DATA) ./files/refind.conf $(1)/usr/share/refind/refind.conf-sample
 	$(INSTALL_DATA) ./files/refind_linux.conf $(1)/usr/share/refind/
 
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/fonts/*.png $(1)/usr/share/refind/fonts/
