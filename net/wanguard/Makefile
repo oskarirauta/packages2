@@ -1,13 +1,20 @@
 include $(TOPDIR)/rules.mk
 
+PKG_BUILD_DEPENDS += luci-base/host
+PKG_CONFIG_DEPENDS += CONFIG_LUCI_JSMIN
+
 PKG_NAME:=wanguard
 PKG_VERSION:=0.9.17
-PKG_RELEASE:=1
+PKG_RELEASE:=2
+
+#PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+#PKG_SOURCE_URL:=https://github.com/oskarirauta/$(PKG_NAME)/releases/download/$(PKG_VERSION)
+#PKG_HASH:=6d0055462b39f81e2d71cb17f95416dfe6c6f75f0e4eb86aebe6db8e98ba5919
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard.git
-PKG_SOURCE_VERSION:=48bfdc8cb5287250ad6e6b01558eab8c400f0dc5
-PKG_MIRROR_HASH:=15e46129f461e5406996c4fee45b9cceebacc3c2ff8a6d117187135ee9dab341
+PKG_SOURCE_VERSION:=b2f4538202a7d5c33ffcfa978a52c3d920d0aa60
+PKG_MIRROR_HASH:=skip
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
@@ -26,6 +33,19 @@ endef
 
 define Package/wanguard/description
  C++ WAN monitoring daemon, ubus API, UCI configuration and optional recovery.
+endef
+
+define Package/luci-app-wanguard
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=Wanguard WAN Monitor
+  DEPENDS:=+luci-base +wanguard
+  PKGARCH:=all
+endef
+
+define Package/luci-app-wanguard/description
+ LuCI interface for the Wanguard WAN monitor.
 endef
 
 define Package/wanguard/conffiles
@@ -55,4 +75,12 @@ define Package/wanguard/install
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/wanguard.config $(1)/usr/share/wanguard/wanguard.config.example
 endef
 
+define Package/luci-app-wanguard/install
+	$(INSTALL_DIR) $(1)/www $(1)/usr/share/luci/menu.d $(1)/usr/share/rpcd/acl.d
+	$(CP) $(PKG_BUILD_DIR)/luci/htdocs/. $(1)/www/
+	$(CP) $(PKG_BUILD_DIR)/luci/root/. $(1)/
+	$(if $(CONFIG_LUCI_JSMIN),$(FIND) $(1)/www -type f -name '*.js' | while read src; do if jsmin < "$$$$src" > "$$$$src.o"; then mv "$$$$src.o" "$$$$src"; else rm -f "$$$$src.o"; fi; done;,true)
+endef
+
 $(eval $(call BuildPackage,wanguard))
+$(eval $(call BuildPackage,luci-app-wanguard))
