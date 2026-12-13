@@ -4,18 +4,18 @@ PKG_BUILD_DEPENDS += luci-base/host
 PKG_CONFIG_DEPENDS += CONFIG_LUCI_JSMIN
 
 PKG_NAME:=wanguard
-PKG_VERSION:=0.9.17
-PKG_RELEASE:=2
+PKG_VERSION:=0.9.18
+PKG_RELEASE:=1
 
-#PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-#PKG_SOURCE_URL:=https://github.com/oskarirauta/$(PKG_NAME)/releases/download/$(PKG_VERSION)
-#PKG_HASH:=6d0055462b39f81e2d71cb17f95416dfe6c6f75f0e4eb86aebe6db8e98ba5919
+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+PKG_SOURCE_URL:=https://github.com/oskarirauta/$(PKG_NAME)/releases/download/$(PKG_VERSION)
+PKG_HASH:=b611af04d0f9b22b94bcb00057eb39d8af7c092237612b45c1498b520754df1f
 
-PKG_SOURCE_PROTO:=git
-PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard.git
-PKG_SOURCE_VERSION:=b2f4538202a7d5c33ffcfa978a52c3d920d0aa60
-PKG_MIRROR_HASH:=skip
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+#PKG_SOURCE_PROTO:=git
+#PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard.git
+#PKG_SOURCE_VERSION:=c8c0a448ba81f3e87d63cf2317bfc4d31644d48c
+#PKG_MIRROR_HASH:=skip
+#PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT
@@ -60,12 +60,12 @@ exit 0
 endef
 
 define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) CXX="$(TARGET_CXX)" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -pthread -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS) -pthread" wanguardd
+	$(MAKE) -C $(PKG_BUILD_DIR) CXX="$(TARGET_CXX)" CXXFLAGS="$(TARGET_CXXFLAGS) -std=c++20 -pthread -Wno-unused-parameter -Wno-ignored-qualifiers" LDFLAGS="$(TARGET_LDFLAGS) -pthread" wanguard
 endef
 
 define Package/wanguard/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/libexec $(1)/etc/init.d $(1)/etc/config $(1)/etc/uci-defaults $(1)/usr/share/rpcd/acl.d $(1)/usr/share/wanguard
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wanguardd $(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wanguard $(1)/usr/sbin/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/package/files/wanguard.init $(1)/etc/init.d/wanguard
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/package/files/wanguard.config $(1)/etc/config/wanguard
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/package/files/50-wanguard $(1)/etc/uci-defaults/50-wanguard
