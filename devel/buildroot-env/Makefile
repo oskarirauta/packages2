@@ -27,7 +27,7 @@ define Package/buildroot-env
 		+perlbase-version +perlbase-dirhandle +perlbase-autosplit +perlbase-ostype +perlbase-json-pp \
 		+perlbase-open +perlbase-if +perlbase-digest +perlbase-experimental \
 		+perlbase-autouse +perlbase-sys +perlbase-sort +perlbase-diagnostics +perlbase-time \
-		+perl-xml-parser +perl-pods \
+		+perl-xml-parser +perl-pods +libncurses-dev \
 		+perl +autoconf +re2 +colrm +zstd
 endef
 
@@ -57,7 +57,8 @@ define Package/buildroot-env/install
 	$(INSTALL_DATA) $(STAGING_DIR)/usr/include/fts.h $(1)/usr/include/
 	$(INSTALL_DATA) $(STAGING_DIR)/usr/include/obstack.h $(1)/usr/include/
 	$(INSTALL_DATA) $(STAGING_DIR)/usr/include/{zdict.h,zstd.h,zstd_errors.h} $(1)/usr/include/
-	ln -s libncursesw.so.6.4 $(1)/usr/lib/libncurses.so
+	ln -s libncursesw.so.6.6 $(1)/usr/lib/libncurses.so
+        ln -s libncursesw.so.6.6 $(1)/usr/lib/libncursesw.so
 	ln -s libncursesw.a $(1)/usr/lib/libncurses.a
 endef
 
