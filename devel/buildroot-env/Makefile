@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=buildroot-env
-PKG_VERSION:=20250313
+PKG_VERSION:=20261214
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
@@ -58,7 +58,7 @@ define Package/buildroot-env/install
 	$(INSTALL_DATA) $(STAGING_DIR)/usr/include/obstack.h $(1)/usr/include/
 	$(INSTALL_DATA) $(STAGING_DIR)/usr/include/{zdict.h,zstd.h,zstd_errors.h} $(1)/usr/include/
 	ln -s libncursesw.so.6.6 $(1)/usr/lib/libncurses.so
-        ln -s libncursesw.so.6.6 $(1)/usr/lib/libncursesw.so
+	ln -s libncursesw.so.6.6 $(1)/usr/lib/libncursesw.so
 	ln -s libncursesw.a $(1)/usr/lib/libncurses.a
 endef
 
