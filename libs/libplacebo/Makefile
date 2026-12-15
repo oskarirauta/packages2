@@ -12,11 +12,16 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-v$(PKG_VERSION)
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=GPL-2.0-or-later
 
+PKG_BUILD_DEPENDS:=python-glad2/host python-jinja2/host
 PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
+include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
 include $(INCLUDE_DIR)/meson.mk
+
+MESON_USE_STAGING_PYTHON:=1
+MESON_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
 
 define Package/libplacebo
   SECTION:=libs
