@@ -20,7 +20,7 @@ NODE_ARCH:=$(if $(filter aarch64,$(ARCH)),arm64,x64)
 MUSL_ARCH:=$(if $(filter aarch64,$(ARCH)),aarch64,x86_64)
 
 PYTHON:=$(STAGING_DIR_HOSTPKG)/bin/python3
-NPX:=$(STAGING_DIR_HOSTPKG)/lib/node_modules/npm/bin/npx
+NPX_CLI:=$(STAGING_DIR_HOSTPKG)/lib/node_modules/npm/bin/npx-cli.js
 FUSE:=NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
 POSTJECT_VERSION:=1.0.0-alpha.6
 
@@ -56,9 +56,12 @@ define Build/Compile
 	# 2. carve the (arch-independent) SEA blob out of the glibc binary
 	$(PYTHON) $(PKG_BUILD_DIR)/extract_blob.py \
 		$(PKG_BUILD_DIR)/kimi-glibc $(PKG_BUILD_DIR)/sea-prep.blob
-	# 3. inject the blob into the musl node (postject runs under host node)
+	# 3. inject the blob into the musl node using the same musl runtime
 	$(CP) $(PKG_BUILD_DIR)/node-bin $(PKG_BUILD_DIR)/kimi
-	cd $(PKG_BUILD_DIR) && $(NPX) -y postject@$(POSTJECT_VERSION) kimi NODE_SEA_BLOB \
+	ln -sf node-bin $(PKG_BUILD_DIR)/node
+	cd $(PKG_BUILD_DIR) && PATH="$(PKG_BUILD_DIR):$(STAGING_DIR_HOSTPKG)/bin:$(STAGING_DIR_HOST)/bin:/usr/bin:/bin" \
+		$(PKG_BUILD_DIR)/node-bin $(NPX_CLI) \
+		-y postject@$(POSTJECT_VERSION) kimi NODE_SEA_BLOB \
 		sea-prep.blob --sentinel-fuse $(FUSE)
 	chmod 0755 $(PKG_BUILD_DIR)/kimi
 endef
