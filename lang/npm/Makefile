@@ -45,6 +45,8 @@ define Host/Compile
 endef
 
 define Host/Install
+	# Replace the bundled npm tree so stale nested modules cannot shadow new ones.
+	rm -rf $(1)/lib/node_modules/npm
 	$(INSTALL_DIR) $(1)/lib/node_modules/npm $(1)/bin
 	$(CP) $(HOST_BUILD_DIR)/package/. $(1)/lib/node_modules/npm/
 	$(LN) ../lib/node_modules/npm/bin/npm-cli.js $(1)/bin/npm
