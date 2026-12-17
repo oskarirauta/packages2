@@ -1,0 +1,18 @@
+--- a/configure.py
++++ b/configure.py
+@@ -2339,7 +2339,16 @@
+ output = {
+   'variables': variables,
+   'target_defaults': output,
+ }
++# Shared libraries are target dependencies. Keep their pkg-config include and
++# link flags away from host tools built as part of a cross compilation.
++for key in ('include_dirs', 'libraries'):
++  values = output['target_defaults'].pop(key, None)
++  if values:
++    output['target_defaults'].setdefault('target_conditions', []).append([
++      '_toolset=="target"',
++      {key: values},
++    ])
+ if make_global_settings:
+   output['make_global_settings'] = make_global_settings
