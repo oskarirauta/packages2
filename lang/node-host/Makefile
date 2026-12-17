@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=node-host
 PKG_VERSION:=22.23.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 NODE_MODULE_VERSION:=127
 
 PKG_SOURCE:=node-v$(PKG_VERSION).tar.gz
@@ -57,10 +57,21 @@ HOST_CONFIGURE_ARGS:= \
 
 ifeq ($(HOST_ARCH),x86_64)
 
+# The upstream linux-x64 binary needs the glibc loader, which a musl build
+# host (INTREPID itself) does not have: the kernel then reports the missing
+# loader as "No such file or directory" for node itself. Use the musl build
+# of the same version on such hosts.
+ifneq ($(wildcard /lib/ld-musl-x86_64.so.1),)
+NODEJS_BIN:=node-v$(PKG_VERSION)-linux-x64-musl.tar.gz
+NODEJS_BIN_URL:=https://unofficial-builds.nodejs.org/download/release/v$(PKG_VERSION)/
+NODEJS_BIN_SUM:=117eae38a39e45d534f1a18c2217709dc0b09835f61689af490137de231eb42c
+else
 NODEJS_BIN:=node-v$(PKG_VERSION)-linux-x64.tar.gz
+NODEJS_BIN_URL:=https://nodejs.org/download/release/v$(PKG_VERSION)/
+endif
 
 define Download/nodebin
-	URL:=https://nodejs.org/download/release/v$(PKG_VERSION)/
+	URL:=$(NODEJS_BIN_URL)
 	FILE:=$(NODEJS_BIN)
 	HASH:=$(NODEJS_BIN_SUM)
 endef
