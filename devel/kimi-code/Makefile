@@ -9,7 +9,7 @@ PKG_SOURCE_URL_FILE:=kimi-code-linux-x64.zip
 PKG_HASH:=a34bff2d83e231c9855a330c304a2a76533332f17d1bc19db43117dd0abfe545
 PKG_SOURCE_URL:=https://github.com/MoonshotAI/kimi-code/releases/download/%40moonshot-ai%2Fkimi-code%40$(PKG_VERSION)/
 
-PKG_BUILD_DEPENDS:=python3/host node/host
+PKG_BUILD_DEPENDS:=python3/host node-host/host npm/host
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 PKG_LICENSE:=MIT
