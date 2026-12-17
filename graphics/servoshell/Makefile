@@ -70,6 +70,8 @@ define Build/Compile
 		BINDGEN_EXTRA_CLANG_ARGS_x86_64_unknown_linux_musl='--target=$(MOZJS_TARGET_TRIPLE) -nostdinc -resource-dir=$(MOZJS_CLANG_DIR)/lib/clang/22 -isystem $(MOZJS_CLANG_DIR)/lib/clang/22/include -isystem $(MOZJS_CXX_INCLUDE) -isystem $(MOZJS_CXX_TARGET_INCLUDE) -isystem $(MOZJS_CXX_BACKWARD_INCLUDE) -isystem $(MOZJS_GCC_INCLUDE) -isystem $(MOZJS_TARGET_INCLUDE) -isystem $(MOZJS_TARGET_SYSROOT_INCLUDE) -isystem $(STAGING_DIR)/usr/include' \
 		TARGET_STRIP='$(TARGET_STRIP)' \
 		RUSTC='$(RUSTC)' \
+		RUST_TARGET_WRAPPER='$(TOPDIR)/scripts/rust-target-wrapper.sh' \
+		RUSTC_WRAPPER='$(CURDIR)/files/rustc-wrapper.sh' \
 		CARGO='$(CARGO)' \
 		CARGO_PROFILE_RELEASE_STRIP=debuginfo \
 		CARGO_INCREMENTAL=0 \

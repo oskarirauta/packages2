@@ -18,9 +18,9 @@ unset TARGET_STRIP
 STRIP=$(command -v "${TARGET_CC%gcc}strip")
 export STRIP
 
-# mozjs-sys computes this archive location from Cargo's target directory; for
-# a cross build it is the target/ directory, not target/<triple>/release/.
-MOZJS_ARCHIVE_IN_BUILD="${PKG_BUILD_DIR}/target/libmozjs-${RUSTC_TARGET_ARCH}.tar.gz"
+# mozjs-sys writes its archive into Cargo's target/<triple>/ directory for a
+# cross build (alongside release/, not in target/ itself).
+MOZJS_ARCHIVE_IN_BUILD="${PKG_BUILD_DIR}/target/${RUSTC_TARGET_ARCH}/libmozjs-${RUSTC_TARGET_ARCH}.tar.gz"
 export MOZJS_ARCHIVE_IN_BUILD
 
 mkdir -p "${PKG_BUILD_DIR}/tmp"

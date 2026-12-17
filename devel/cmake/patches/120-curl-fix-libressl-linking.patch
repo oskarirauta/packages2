@@ -1,10 +1,10 @@
 From: Jo-Philipp Wich <jo@mein.io>
 Date: Wed, 11 Jan 2017 03:36:04 +0100
-Subject: [PATCH] cmcurl: link librt
+Subject: [PATCH] cmcurl: link librt and pthread when available
 
-When cmake is linked against LibreSSL, there might be an indirect
-dependency on librt on certain systems if LibreSSL's libcrypto uses
-clock_gettime() from librt:
+When cmake is linked against LibreSSL, there might be indirect
+dependencies on librt or pthread on certain systems. LibreSSL's libcrypto
+may use clock_gettime() from librt, and curl needs pthread symbols:
 
     [ 28%] Linking C executable LIBCURL
     .../lib/libcrypto.a(getentropy_linux.o): In function `getentropy_fallback':
@@ -13,26 +13,23 @@ clock_gettime() from librt:
     collect2: error: ld returned 1 exit status
     make[5]: *** [Utilities/cmcurl/LIBCURL] Error 1
 
-Modify the cmcurl CMakeLists.txt to check for clock_gettime() in librt
-and unconditionally link the rt library when the symbol is found.
+Modify cmcurl CMakeLists.txt to check for clock_gettime() in librt and
+pthread_once() in pthread, and link each library when its symbol is found.
 
 Signed-off-by: Jo-Philipp Wich <jo@mein.io>
 ---
 --- a/Utilities/cmcurl/CMakeLists.txt
 +++ b/Utilities/cmcurl/CMakeLists.txt
-@@ -775,7 +775,14 @@ if(CURL_USE_OPENSSL)
-   endif()
-   set(_ssl_enabled ON)
-   set(USE_OPENSSL ON)
--
+@@ -1014,4 +1014,12 @@ if(CURL_USE_OPENSSL)
+   # get our dependencies transitively.
+   list(APPEND CURL_LIBS OpenSSL::SSL OpenSSL::Crypto)
 +  check_library_exists("rt" clock_gettime "" HAVE_LIBRT)
 +  if(HAVE_LIBRT)
-+    list(APPEND OPENSSL_LIBRARIES rt)
++    list(APPEND CURL_LIBS rt)
 +  endif()
 +  check_library_exists("pthread" pthread_once "" HAVE_PTHREAD)
 +  if(HAVE_PTHREAD)
-+    list(APPEND OPENSSL_LIBRARIES pthread)
++    list(APPEND CURL_LIBS pthread)
 +  endif()
-   list(APPEND CURL_LIBS ${OPENSSL_LIBRARIES})
-   include_directories(${OPENSSL_INCLUDE_DIR})
-   list(APPEND LIBCURL_PC_REQUIRES_PRIVATE "openssl")
+   if(CURL_DEFAULT_SSL_BACKEND AND CURL_DEFAULT_SSL_BACKEND STREQUAL "openssl")
+     set(_valid_default_ssl_backend TRUE)

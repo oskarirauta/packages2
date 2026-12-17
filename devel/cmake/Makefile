@@ -7,7 +7,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cmake
-PKG_VERSION:=3.31.4
+PKG_VERSION:=4.5.1
 PKG_VERSION_MAJOR:=$(word 1,$(subst ., ,$(PKG_VERSION))).$(word 2,$(subst ., ,$(PKG_VERSION)))
 PKG_RELEASE:=1
 PKG_CPE_ID:=cpe:/a:kitware:cmake
@@ -15,7 +15,7 @@ PKG_CPE_ID:=cpe:/a:kitware:cmake
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/Kitware/CMake/releases/download/v$(PKG_VERSION)/ \
 		https://cmake.org/files/v$(PKG_VERSION_MAJOR)/
-PKG_HASH:=a6130bfe75f5ba5c73e672e34359f7c0a1931521957e8393a5c2922c8b0f7f25
+PKG_HASH:=a79bf33cbe05686fdf79c2bbbcfe5e8e62ad16d3d540fa737cbedfeed41fb69e
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -46,13 +46,12 @@ TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
 
 define Package/cmake/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/share/aclocal $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)
-	$(INSTALL_DIR) $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)/{Help,Modules,Templates,include}
+	$(INSTALL_DIR) $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)/{Help,Modules,Templates}
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/{cmake,cpack,ctest} $(1)/usr/bin/
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/aclocal/cmake.m4 $(1)/usr/share/aclocal/
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cmake-$(PKG_VERSION_MAJOR)/Help/** $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)/Help/
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cmake-$(PKG_VERSION_MAJOR)/Modules/** $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)/Modules/
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cmake-$(PKG_VERSION_MAJOR)/Templates/** $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)/Templates/
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/cmake-$(PKG_VERSION_MAJOR)/include/** $(1)/usr/share/cmake-$(PKG_VERSION_MAJOR)/include/
 endef
 
 $(eval $(call BuildPackage,cmake))

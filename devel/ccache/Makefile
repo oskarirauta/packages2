@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ccache
-PKG_VERSION:=4.10.2
+PKG_VERSION:=4.14.4
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://github.com/ccache/ccache/releases/download/v$(PKG_VERSION)
-PKG_HASH:=c0b85ddfc1a3e77b105ec9ada2d24aad617fa0b447c6a94d55890972810f0f5a
+PKG_HASH:=0f07db5da857f9aec867069799f643c8c44f11318521bfcaeb5633159f57310b
 
 PKG_LICENSE:=LGPL-3.0-only GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE.adoc GPL-3.0.txt LGPL-3.0.txt

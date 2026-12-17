@@ -63,14 +63,14 @@ define Package/refindplus/install
 		$(1)/usr/share/doc/refindplus/licenses
 
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/x64_RefindPlus_$(if $(CONFIG_REFINDPLUS_DEBUG),DBG,REL).efi $(1)/usr/share/refindplus/refindplus_x64.efi
-	$(INSTALL_BIN) $(filter-out %/x64_hfs.efi,$(wildcard $(PKG_BUILD_DIR)/OtherBinaries/Drivers/*.efi)) $(1)/usr/share/refindplus/drivers_x64/
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/OtherBinaries/Tools/*.efi $(1)/usr/share/refindplus/tools_x64/
+	find $(PKG_BUILD_DIR)/OtherBinaries/Drivers -maxdepth 1 -type f -name '*.efi' ! -name 'x64_hfs.efi' -exec $(INSTALL_BIN) {} $(1)/usr/share/refindplus/drivers_x64/ \;
+	find $(PKG_BUILD_DIR)/OtherBinaries/Tools -maxdepth 1 -type f -name '*.efi' -exec $(INSTALL_BIN) {} $(1)/usr/share/refindplus/tools_x64/ \;
 
 	$(INSTALL_DATA) ./files/refind.conf $(1)/usr/share/refindplus/refind.conf-sample
 	$(INSTALL_DATA) ./files/refind_linux.conf $(1)/usr/share/refindplus/
-	$(INSTALL_DATA) $(filter-out %/func_csr_rotate.png %/os_hwtest.png %/os_mac.png %/os_opencore.png %/tool_apple_rescue.png,$(wildcard $(PKG_BUILD_DIR)/OtherMisc/icons/*.png)) $(1)/usr/share/refindplus/icons/
+	find $(PKG_BUILD_DIR)/OtherMisc/icons -maxdepth 1 -type f -name '*.png' ! -name 'func_csr_rotate.png' ! -name 'os_hwtest.png' ! -name 'os_mac.png' ! -name 'os_opencore.png' ! -name 'tool_apple_rescue.png' -exec $(INSTALL_DATA) {} $(1)/usr/share/refindplus/icons/ \;
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/OtherMisc/icons/README $(1)/usr/share/doc/refindplus/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/OtherMisc/icons/licenses/* $(1)/usr/share/doc/refindplus/licenses/
+	find $(PKG_BUILD_DIR)/OtherMisc/icons/licenses -maxdepth 1 -type f -exec $(INSTALL_DATA) {} $(1)/usr/share/doc/refindplus/licenses/ \;
 endef
 
 $(eval $(call BuildPackage,refindplus))

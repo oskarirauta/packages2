@@ -12,6 +12,11 @@ PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
 
+# The package contains thousands of text headers and only two target ELF
+# executables. Strip those directly instead of running rstrip.sh over the
+# entire kernel header tree.
+RSTRIP:=:
+
 KERNEL_HEADERS_DIR:=/usr/src/linux-$(LINUX_VERSION)
 
 define Package/kernel-headers
@@ -109,6 +114,8 @@ define Package/kernel-headers/install
 	$(INSTALL_DATA) $(LINUX_DIR)/scripts/mod/elf.h                $(1)$(KERNEL_HEADERS_DIR)/scripts/mod/
 	$(INSTALL_DATA) $(LINUX_DIR)/scripts/mod/modpost.h            $(1)$(KERNEL_HEADERS_DIR)/scripts/mod/
 	$(INSTALL_BIN)  $(PKG_BUILD_DIR)/modpost                      $(1)$(KERNEL_HEADERS_DIR)/scripts/mod/
+	$(STRIP) $(1)$(KERNEL_HEADERS_DIR)/scripts/basic/fixdep
+	$(STRIP) $(1)$(KERNEL_HEADERS_DIR)/scripts/mod/modpost
 
 	# scripts/include: helper headers (hash, list etc. — needed to rebuild modpost from source)
 	$(CP) $(LINUX_DIR)/scripts/include $(1)$(KERNEL_HEADERS_DIR)/scripts/

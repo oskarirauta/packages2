@@ -28,7 +28,7 @@ define Package/buildroot-env
 		+perlbase-open +perlbase-if +perlbase-digest +perlbase-experimental \
 		+perlbase-autouse +perlbase-sys +perlbase-sort +perlbase-diagnostics +perlbase-time \
 		+perl-xml-parser +perl-pods +libncurses-dev \
-		+perl +autoconf +re2 +colrm +zstd
+		+perl +autoconf +re2 +colrm +zstd +python3-venv
 endef
 
 define Package/buildroot-env/description

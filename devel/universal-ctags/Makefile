@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=universal-ctags
-PKG_VERSION:=6.1.0
+PKG_VERSION:=6.2.1
 PKG_RELEASE:=1
 
 PKG_SOURCE:=ctags-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/universal-ctags/ctags/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=1eb6d46d4c4cace62d230e7700033b8db9ad3d654f2d4564e87f517d4b652a53
+PKG_HASH:=f56829e9a576025e98955597ee967099a871987b3476fbd8dbbc2b9dc921f824
 PKG_BUILD_DIR:=$(BUILD_DIR)/ctags-$(PKG_VERSION)
 
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
