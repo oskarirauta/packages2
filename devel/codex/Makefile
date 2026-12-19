@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=codex
-PKG_VERSION:=0.177.4
+PKG_VERSION:=0.179.0
 PKG_RELEASE:=1
 
 ifeq ($(ARCH),aarch64)
@@ -9,7 +9,7 @@ CODEX_TRIPLE:=aarch64-unknown-linux-musl
 PKG_HASH:=708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94
 else
 CODEX_TRIPLE:=x86_64-unknown-linux-musl
-PKG_HASH:=5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9
+PKG_HASH:=415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf
 endif
 PKG_SOURCE_URL_FILE:=codex-package-$(CODEX_TRIPLE).tar.gz
 PKG_SOURCE:=codex-package-$(CODEX_TRIPLE)-$(PKG_VERSION).tar.gz
@@ -57,6 +57,10 @@ define Package/codex/install
 	$(INSTALL_BIN) $(addprefix $(PKG_BUILD_DIR)/bin/,$(CODEX_BINARIES)) \
 		$(1)$(CODEX_PACKAGE_DIR)/bin/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/codex-package.json $(1)$(CODEX_PACKAGE_DIR)/
+	$(INSTALL_DIR) $(1)$(CODEX_PACKAGE_DIR)/codex-path $(1)$(CODEX_PACKAGE_DIR)/codex-resources
+	printf '%s\n' '#!/bin/sh' 'exec /usr/bin/rg "$$@"' > $(1)$(CODEX_PACKAGE_DIR)/codex-path/rg
+	printf '%s\n' '#!/bin/sh' 'exec /usr/bin/bwrap "$$@"' > $(1)$(CODEX_PACKAGE_DIR)/codex-resources/bwrap
+	chmod 0755 $(1)$(CODEX_PACKAGE_DIR)/codex-path/rg $(1)$(CODEX_PACKAGE_DIR)/codex-resources/bwrap
 	$(foreach bin,$(CODEX_BINARIES), \
 		ln -s ../libexec/codex/bin/$(bin) $(1)/usr/bin/$(bin);)
 	$(INSTALL_DIR) $(1)/usr/share/licenses/codex
