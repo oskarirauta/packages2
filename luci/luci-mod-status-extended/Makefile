@@ -2,12 +2,13 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-mod-status-extended
 PKG_VERSION:=1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
 
 PKG_BUILD_DEPENDS:=luci-mod-status
 
 LUCI_MOD_STATUS_DIR:=$(BUILD_DIR)/luci-mod-status/.pkgdir/luci-mod-status
+PKG_FILE_DEPENDS+=$(TOPDIR)/feeds/luci/modules/luci-mod-status
 
 include $(INCLUDE_DIR)/package.mk
 
