@@ -1,0 +1,32 @@
+--- a/client/internal/connect.go
++++ b/client/internal/connect.go
+@@ -7,6 +7,7 @@
+ 	"fmt"
+ 	"net"
+ 	"net/netip"
++	"os"
+ 	"path/filepath"
+ 	"runtime"
+ 	"runtime/debug"
+@@ -711,6 +712,12 @@
+ 
+ 	mlkemEnabled, mlkemStrict := config.MLKEMInEffect()
+ 
++	// Apply netifd policy before the first connection without changing the saved profile.
++	disableDNS := config.DisableDNS
++	if useDNS, ok := os.LookupEnv("NB_NETIFD_USE_DNS"); ok {
++		disableDNS = useDNS != "1"
++	}
++
+ 	engineConf := &EngineConfig{
+ 		WgIfaceName:                   config.WgIface,
+ 		WgAddr:                        wgAddr,
+@@ -740,7 +747,7 @@
+ 
+ 		DisableClientRoutes: config.DisableClientRoutes,
+ 		DisableServerRoutes: config.DisableServerRoutes || config.BlockInbound,
+-		DisableDNS:          config.DisableDNS,
++		DisableDNS:          disableDNS,
+ 		DisableFirewall:     config.DisableFirewall,
+ 		BlockLANAccess:      config.BlockLANAccess,
+ 		BlockInbound:        config.BlockInbound,

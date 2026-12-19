@@ -26,6 +26,7 @@
 # config interface 'netbird'
 #     option proto      'netbird'
 #     option device     'wt0'                     # tunnel device netbird creates (default wt0)
+#     option use_netbird_dns '0'          # allow NetBird to manage system DNS
 #     option searchdomain 'netbird.cloud'
 #     option state_dir  '/root/.config/netbird'   # NB_STATE_DIR (default shown)
 #     option delay      '25'                      # max seconds to wait for the tunnel
@@ -46,6 +47,7 @@ proto_netbird_init_config() {
 	no_device=1
 
 	proto_config_add_string "device"
+	proto_config_add_boolean "use_netbird_dns:bool"
 	proto_config_add_string "searchdomain"
 	proto_config_add_string "state_dir"
 	proto_config_add_string "setup_key_file"
@@ -56,9 +58,9 @@ proto_netbird_init_config() {
 
 proto_netbird_setup() {
 	local cfg="$1"
-	local device searchdomain state_dir setup_key_file management_url hostname delay
+	local device use_netbird_dns searchdomain state_dir setup_key_file management_url hostname delay
 
-	json_get_vars device searchdomain state_dir setup_key_file management_url hostname delay
+	json_get_vars device use_netbird_dns searchdomain state_dir setup_key_file management_url hostname delay
 	[ -n "$device" ]    || device="wt0"
 	[ -n "$state_dir" ] || state_dir="/root/.config/netbird"
 	[ -n "$delay" ]     || delay=25
@@ -73,6 +75,7 @@ proto_netbird_setup() {
 	proto_run_command "$cfg" env \
 		"NB_STATE_DIR=${state_dir}" \
 		"NB_DISABLE_SSH_CONFIG=1" \
+		"NB_NETIFD_USE_DNS=${use_netbird_dns:-0}" \
 		"NB_DNS_STATE_FILE=/var/lib/netbird/state.json" \
 		"$DAEMON" service run
 
@@ -161,7 +164,9 @@ proto_netbird_setup() {
 	PROTO_IPADDR="${IP4ADDRS}"
 	PROTO_IP6ADDR="${IP6ADDRS}"
 
-	[ -n "$searchdomain" ] && proto_add_dns_search "$searchdomain"
+	if [ "$use_netbird_dns" = 1 ] && [ -n "$searchdomain" ]; then
+		proto_add_dns_search "$searchdomain"
+	fi
 
 	echo "netbird: $device is up (routes managed by netbird)"
 

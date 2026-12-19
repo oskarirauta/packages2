@@ -46,8 +46,14 @@ return network.registerProtocol('netbird', {
 		o.placeholder = 'wt0';
 		o.rmempty = true;
 
+		o = s.taboption('general', form.Flag, 'use_netbird_dns', _('Use NetBird DNS'),
+			_('Allow NetBird to manage the system resolver. Leave disabled to keep local DNS settings.'));
+		o.default = '0';
+
 		o = s.taboption('general', form.Value, 'searchdomain', _('Search domain'),
 			_('DNS search domain for the NetBird network (e.g. netbird.cloud).'));
+		o.depends('use_netbird_dns', '1');
+		o.retain = true;
 		o.rmempty = true;
 
 		o = s.taboption('general', form.Value, 'delay', _('Startup wait (s)'),
