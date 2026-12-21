@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=splash-initrd
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
@@ -42,6 +42,7 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_SPLASH_INITRD_DMC_ADLS \
 	CONFIG_SPLASH_INITRD_DMC_ADLP \
 	CONFIG_SPLASH_INITRD_DMC_MTL \
+	CONFIG_SPLASH_INITRD_DMC_WCL \
 	CONFIG_SPLASH_INITRD_GUC_ADLP
 
 include $(INCLUDE_DIR)/package.mk
@@ -150,6 +151,12 @@ define Package/splash-initrd/config
 		help
 		  mtl_dmc.bin
 
+	config SPLASH_INITRD_DMC_WCL
+		bool "Wildcat Lake (display version 30.02)"
+		help
+		  xe3lpd_3002_dmc.bin - enable when the display driver requests
+		  i915/xe3lpd_3002_dmc.bin during early boot.
+
 	comment "GuC / HuC - only needed where the GPU does real work"
 
 	config SPLASH_INITRD_GUC_ADLP
@@ -214,6 +221,7 @@ I915_FILES:= \
 	$(if $(CONFIG_SPLASH_INITRD_DMC_ADLS),adls_dmc_ver2_01.bin) \
 	$(if $(CONFIG_SPLASH_INITRD_DMC_ADLP),adlp_dmc.bin) \
 	$(if $(CONFIG_SPLASH_INITRD_DMC_MTL),mtl_dmc.bin) \
+	$(if $(CONFIG_SPLASH_INITRD_DMC_WCL),xe3lpd_3002_dmc.bin) \
 	$(if $(CONFIG_SPLASH_INITRD_GUC_ADLP),adlp_guc_70.bin tgl_guc_70.bin tgl_huc.bin)
 
 # Include the selected upstream blobs in OpenWrt's normal prepared-stamp
