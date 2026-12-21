@@ -1,14 +1,67 @@
-Updates are managed by Alpine.
+Oh My Zsh updates are managed by APK.
 ---
 --- a/oh-my-zsh.sh
 +++ b/oh-my-zsh.sh
 @@ -67,9 +67,6 @@ fi
- mkdir -p "$ZSH_CACHE_DIR/completions"
+ [[ -d "$ZSH_CACHE_DIR/completions" ]] || mkdir -p "$ZSH_CACHE_DIR/completions"
  (( ${fpath[(Ie)$ZSH_CACHE_DIR/completions]} )) || fpath=("$ZSH_CACHE_DIR/completions" $fpath)
- 
+
 -# Check for updates on initial load...
 -source "$ZSH/tools/check_for_upgrade.sh"
 -
  # Initializes Oh My Zsh
- 
+
  # add a function path
+--- a/lib/cli.zsh
++++ b/lib/cli.zsh
+@@ -990,48 +990,8 @@
+ }
+
+ function _omz::update {
+-  # Check if git command is available
+-  (( $+commands[git] )) || {
+-    _omz::log error "git is not installed. Aborting..."
+-    return 1
+-  }
+-
+-  # Check if --unattended was passed
+-  [[ "$1" != --unattended ]] || {
+-    _omz::log error "the \`\e[2m--unattended\e[0m\` flag is no longer supported, use the \`\e[2mupgrade.sh\e[0m\` script instead."
+-    _omz::log error "for more information see https://github.com/ohmyzsh/ohmyzsh/wiki/FAQ#how-do-i-update-oh-my-zsh"
+-    return 1
+-  }
+-
+-  local last_commit=$(builtin cd -q "$ZSH"; git rev-parse HEAD 2>/dev/null)
+-  [[ $? -eq 0 ]] || {
+-    _omz::log error "\`$ZSH\` is not a git directory. Aborting..."
+-    return 1
+-  }
+-
+-  # Run update script
+-  local verbose_mode cooldown_days
+-  zstyle -s ':omz:update' verbose verbose_mode || verbose_mode=default
+-  zstyle -s ':omz:update' cooldown cooldown_days || cooldown_days=0
+-  [[ $cooldown_days == <-> ]] || cooldown_days=0
+-  ZSH="$ZSH" command zsh -f "$ZSH/tools/upgrade.sh" -i -v $verbose_mode -c $cooldown_days || return $?
+-
+-  # Update last updated file
+-  zmodload zsh/datetime
+-  echo "LAST_EPOCH=$(( EPOCHSECONDS / 60 / 60 / 24 ))" >! "${ZSH_CACHE_DIR}/.zsh-update"
+-  # Remove update lock if it exists
+-  command rm -rf "$ZSH/log/update.lock"
+-
+-  # Restart the zsh session if there were changes
+-  if [[ "$(builtin cd -q "$ZSH"; git rev-parse HEAD)" != "$last_commit" ]]; then
+-    # Old zsh versions don't have ZSH_ARGZERO
+-    local zsh="${ZSH_ARGZERO:-${functrace[-1]%:*}}"
+-    # ZSH_ARGZERO is how zsh was invoked, not the path to it, so re-resolve
+-    # anything that is not absolute via $PATH at exec time (see #13919)
+-    [[ "${zsh#-}" != /* ]] && (( $+commands[zsh] )) && zsh="zsh"
+-    # Check whether to run a login shell
+-    [[ "$zsh" = -* || -o login ]] && exec -l "${zsh#-}" || exec "$zsh"
+-  fi
++  print -u2 -r -- "Oh My Zsh is managed by APK. Run 'apk upgrade oh-my-zsh' from an administrative shell."
++  return 1
+ }
+
+ function _omz::version {

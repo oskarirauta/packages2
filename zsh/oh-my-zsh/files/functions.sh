@@ -23,13 +23,6 @@ oh-my-zsh() {
 			zstyle ':omz:update' mode disabled
 
 			source "$ZSH/oh-my-zsh.sh"
-
-			# The APK deliberately omits Git metadata and upstream update tools.
-			# Route manual updates through the package manager as well.
-			_omz::update() {
-				print -u2 -- "Oh My Zsh is managed by APK; run 'apk upgrade oh-my-zsh'."
-				return 1
-			}
 		}
 	}
 

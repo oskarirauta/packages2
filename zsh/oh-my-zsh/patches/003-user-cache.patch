@@ -1,0 +1,15 @@
+Keep generated completions and the completion dump out of the APK-owned tree,
+including when root sources Oh My Zsh directly from a packaged template.
+
+--- a/oh-my-zsh.sh
++++ b/oh-my-zsh.sh
+@@ -55,8 +55,7 @@
+ [[ -n "$ZSH_CUSTOM" ]] || ZSH_CUSTOM="$ZSH/custom"
+
+ # Set ZSH_CACHE_DIR to the path where cache files should be created
+-# or else we will use the default cache/
+-[[ -n "$ZSH_CACHE_DIR" ]] || ZSH_CACHE_DIR="$ZSH/cache"
++[[ -n "$ZSH_CACHE_DIR" ]] || ZSH_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh"
+
+ # Make sure $ZSH_CACHE_DIR is writable, otherwise use a directory in $HOME
+ if [[ ! -w "$ZSH_CACHE_DIR" ]]; then
