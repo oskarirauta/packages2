@@ -4,12 +4,12 @@ PKG_BUILD_DEPENDS += luci-base/host
 PKG_CONFIG_DEPENDS += CONFIG_LUCI_JSMIN
 
 PKG_NAME:=wanguard
-PKG_VERSION:=0.9.25
+PKG_VERSION:=0.9.26
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/oskarirauta/$(PKG_NAME)/releases/download/$(PKG_VERSION)
-PKG_HASH:=be8e1d161bb0eb79b73c8ab158b3ea9f1dc0260f906d3e41f721c4604d65e2cf
+PKG_HASH:=828dbc9f37f0b01bceafae32f9ca42ff8313b50aab3d675877bdcf9dc9472df0
 
 #PKG_SOURCE_PROTO:=git
 #PKG_SOURCE_URL:=https://github.com/oskarirauta/wanguard.git
